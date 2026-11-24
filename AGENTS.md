@@ -1,0 +1,20 @@
+# Detent
+
+Detent is a released Swift/AppKit menu bar app plus a C++ Core Audio HAL driver. It controls exactly one USB RME ADI-2 DAC, not an ADI-2 Pro. The proxy forwards stereo PCM; the DAC applies gain. Selecting Line Out, Phones or IEM selects which volume to control, not a physical audio route.
+
+## Build and test without touching the desk DAC
+
+- From the root on Apple Silicon with Xcode Command Line Tools: `ADI2_SIGN_IDENTITY=- ./Scripts/build.sh` then `./Scripts/test.sh` before a code commit. There is no SwiftPM package, Xcode project or CI gate. The scripts use `xcrun swiftc` in Swift 5 mode and `clang++` in C++17 mode; the app targets arm64/macOS 13. The build generates icons (including tracked `Assets/Logo.svg`), ad-hoc signs and verifies both bundles in `build/`. Do not launch or install them to check the build.
+- The seven suites are standalone executables, not XCTest. They run **whether or not a DAC is plugged in**. Use `FakeMIDI`, `FakeAudio`, an injected clock and isolated `UserDefaults` as in `Tests/BridgeTests.swift`; simulate unplug by making the transports unavailable. Assert that playback closes, the user's intent survives and reconnect binds by UID. The driver tests use an in-process driver or stub Core Audio calls, not the installed HAL plug-in.
+- Never send test SysEx, volume, unmute, EQ or preset writes to the desk DAC, switch the Mac's outputs or start real playback. `Scripts/verify-live.sh` is a separate hardware procedure, **not** a test-suite fallback. It fails if volume/full EQ state never arrives; it does not skip successfully when the device is absent. With a DAC attached it changes routing, volume, mute and EQ and only *attempts* restoration. Leave it to the owner.
+
+## Where changes belong
+
+- `Sources/Bridge.swift` owns synchronization, acknowledgement, routing and the expiring playback lease. `BridgeIO.swift` defines the injectable transport boundary; `Audio.swift` and `MIDI.swift` talk to Core Audio and CoreMIDI. Keep the proxy silent without a current lease; an unconfirmed unmute is not permission to play. The ceiling is software control, not a hardware hearing-protection guarantee.
+- `RMEProtocol.swift` encodes/decodes device messages; `EQ.swift` models EQ and presets; `EQEditor.swift`, `App*.swift` and `Status*.swift` own the controls. Keep draft edits separate from Apply and from saving a hardware slot. Follow the measured-device section of `README.md` where it differs from the MIDI table: read the flag at index 1, write it at 2, name before commit, verify the complete multipart reply. A selected slot cannot safely be overwritten; an empty flag does not delete it.
+- `Vendor/` is a modified, vendored proxy-audio-device at the upstream revision in `THIRD_PARTY_NOTICES.md`, not a package to refresh. Preserve the local output-only, lease and hardware-gain behavior and the upstream/Apple notices. `Settings.swift` owns persisted preferences and per-output ranges. Read both `README.md` and `README.zh-TW.md` before changing a documented control.
+
+## What is yours, and what waits for the user
+
+- Decide internal implementation and hardware-free tests. Ask before changing what a person sees or hears: controls, bilingual copy, defaults, gain limits, lease/fallback policy, supported hardware or preset behavior. Settings keys and migration from ADI2 Native, device/bundle identities, the app/driver configuration protocol (currently 4), hardware wire semantics, vendor pins and app/driver versions are compatibility decisions for the owner. Use short English imperative commit subjects as in the history; reply to the user in Traditional Chinese.
+- **The owner releases.** Never bump versions, tag, publish, run `Scripts/release.sh`, sign with Developer ID or notarize. Never run `Install.command`, `Uninstall.command`, `Scripts/install-driver.sh` or `Scripts/uninstall-driver.sh` as tests: they alter `/Applications/Detent.app` or the system HAL installation and restart `coreaudiod`. Do not replace the app or driver the owner is running.
