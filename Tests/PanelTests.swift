@@ -17,6 +17,29 @@ import AppKit
   delegate.menuPanel.outputs.selectedSegment=1;delegate.menuOutputChanged()
   assert(delegate.bridge.channel==6 && delegate.menuPanel.reading.stringValue=="−30.0" && delegate.eqItem.isEnabled && delegate.panel == nil)
 
+  // The menu says what native control does, what is wrong, and offers to restore the output only if it moved it.
+  func menuSays(_ status:String,_ quit:String) { delegate.refresh(force:true);assert(delegate.menuPanel.statusText.stringValue==status && delegate.quitItem.title==quit,delegate.menuPanel.statusText.stringValue+" / "+delegate.quitItem.title) }
+  menuSays("音量鍵不控制 DAC","結束 Noon")
+  try delegate.bridge.enable();menuSays("音量鍵直接控制 DAC","結束並還原輸出")
+  delegate.bridge.disable();menuSays("音量鍵不控制 DAC","結束 Noon")
+  midi.hardware(6,13,1);menuSays("DAC 音量已鎖定","結束 Noon");midi.hardware(6,13,0)
+  midi.hardware(3,2,0);delegate.bridge.select(channel:9);menuSays("IEM 未插入","結束 Noon");midi.hardware(3,2,1);menuSays("音量鍵不控制 DAC","結束 Noon");delegate.bridge.select(channel:6);delegate.refresh(force:true)
+  // Without a check mark the menu moves its titles left, and the panel above them follows.
+  func panelLeft()->CGFloat { delegate.menuPanel.layoutSubtreeIfNeeded();return delegate.menuPanel.convert(delegate.menuPanel.outputs.bounds,from:delegate.menuPanel.outputs).minX }
+  if #available(macOS 26,*) {
+   assert(delegate.btItem.state == .on && panelLeft()==30);midi.hardware(7,20,0);delegate.refresh(force:true)
+   assert(delegate.btItem.state == .off && delegate.eqItem.state == .off && panelLeft()==18);midi.hardware(7,20,1);delegate.refresh(force:true);assert(panelLeft()==30)
+  }
+  // A switch that is off is a pale track in light and a dim one in dark, never solid black or white.
+  for (name,range) in [(NSAppearance.Name.aqua,0.55...0.9),(.darkAqua,0.1...0.5)] {
+   let toggle=MenuToggle(frame:NSRect(x:0,y:0,width:32,height:18)), rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:32,pixelsHigh:18,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+   NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=NSGraphicsContext(bitmapImageRep:rep)
+   NSAppearance(named:name)!.performAsCurrentDrawingAppearance { (name == .aqua ? NSColor.white : .black).setFill();toggle.bounds.fill();toggle.draw(toggle.bounds) }
+   NSGraphicsContext.restoreGraphicsState()
+   let track=rep.colorAt(x:24,y:9)!.usingColorSpace(.genericGray)!.whiteComponent
+   assert(range.contains(track),"The switch is \(track) in \(name.rawValue)")
+  }
+
   // A panel built late shows the current target, not its construction defaults.
   delegate.buildWindow()
   assert(delegate.outputs.selectedSegment==1 && delegate.targetTitle.stringValue=="Phones" && delegate.floor.stringValue=="-114.5" && delegate.dial.value == -30)

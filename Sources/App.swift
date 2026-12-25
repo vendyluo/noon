@@ -42,7 +42,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     let showDB=NSSwitch()
     let loginStatus=NSTextField(labelWithString:""), floor=NSTextField(string:""), ceiling=NSTextField(string:"")
     var slider:TrackingSlider!, menuPanel:MenuPanel!
-    var eqItem:NSMenuItem!, btItem:NSMenuItem!, presetParent:NSMenuItem!
+    var eqItem:NSMenuItem!, btItem:NSMenuItem!, presetParent:NSMenuItem!, quitItem:NSMenuItem!
     var presetItems:[NSMenuItem]=[]
     var sleepObservers:[NSObjectProtocol]=[], colorObserver:NSObjectProtocol?
     var lastChannel=0, lastUIUpdate=Date.distantPast

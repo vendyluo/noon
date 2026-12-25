@@ -13,8 +13,12 @@ final class MenuPanel:NSView {
     let mute=NSButton()
     let slider=TrackingSlider(value:0,minValue:-114.5,maxValue:0,target:nil,action:nil)
     let outputs=MenuSegments(labels:["Line Out","Phones","IEM"])
-    let hint=NSTextField(labelWithString:"")
     static let width:CGFloat=300
+    /// The panel starts where the menu itself starts its titles. macOS 26 gives check marks room only while there are any.
+    var besideChecks=true { didSet { left.constant=Self.leading(besideChecks) } }
+    private static func leading(_ checks:Bool)->CGFloat { if #available(macOS 26,*) { return checks ? 30 : 18 };return 22 }
+    private lazy var left=stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:Self.leading(true))
+    private let stack=NSStackView()
 
     init() {
         super.init(frame:NSRect(x:0,y:0,width:Self.width,height:10))
@@ -27,7 +31,6 @@ final class MenuPanel:NSView {
         slider.cell=MenuSliderCell();slider.minValue = -114.5;slider.maxValue=0
         slider.isContinuous=true;slider.controlSize = .regular;slider.heightAnchor.constraint(equalToConstant:24).isActive=true
         // Menu windows are never key, so stock controls draw their accent in the inactive gray.
-        hint.font = .systemFont(ofSize:11);hint.textColor = .secondaryLabelColor;hint.lineBreakMode = .byTruncatingTail
 
         func line(_ views:[NSView],spacing:CGFloat=8)->NSStackView {
             let s=NSStackView(views:views);s.orientation = .horizontal;s.spacing=spacing;s.alignment = .centerY;return s
@@ -37,16 +40,17 @@ final class MenuPanel:NSView {
         let spacer2=NSView();spacer2.setContentHuggingPriority(.init(1),for:.horizontal)
         let value=line([reading,unit],spacing:4);value.alignment = .firstBaseline
         let levelRow=line([value,spacer2,mute])
-        let stack=NSStackView(views:[header,status,levelRow,slider,outputs,hint])
+        // The output comes first: the level below it is that output's.
+        stack.setViews([header,status,outputs,levelRow,slider],in:.leading)
         stack.orientation = .vertical;stack.alignment = .leading;stack.spacing=8
-        stack.setCustomSpacing(2,after:header);stack.setCustomSpacing(10,after:status);stack.setCustomSpacing(2,after:levelRow);stack.setCustomSpacing(12,after:slider)
+        stack.setCustomSpacing(2,after:header);stack.setCustomSpacing(12,after:status);stack.setCustomSpacing(10,after:outputs);stack.setCustomSpacing(2,after:levelRow)
         stack.translatesAutoresizingMaskIntoConstraints=false;addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:16),stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-16),
+            left,stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-16),
             stack.topAnchor.constraint(equalTo:topAnchor,constant:10),stack.bottomAnchor.constraint(equalTo:bottomAnchor,constant:-8),
             widthAnchor.constraint(equalToConstant:Self.width)
         ])
-        for v in [header,levelRow,slider,outputs,hint] { v.widthAnchor.constraint(equalTo:stack.widthAnchor).isActive=true }
+        for v in [header,outputs,levelRow,slider] { v.widthAnchor.constraint(equalTo:stack.widthAnchor).isActive=true }
         status.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         status.widthAnchor.constraint(lessThanOrEqualTo:stack.widthAnchor).isActive=true
         setFrameSize(fittingSize)
@@ -65,10 +69,12 @@ final class MenuToggle:NSControl {
     override func draw(_ dirtyRect:NSRect) {
         let track=NSRect(x:0,y:(bounds.height-18)/2,width:32,height:18)
         let on=state == .on
-        (on ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor).withAlphaComponent(isEnabled ? 1 : 0.4).setFill()
+        // Label colors are translucent themselves; replacing their alpha would paint the track solid black or white.
+        NSGraphicsContext.current?.cgContext.setAlpha(isEnabled ? 1 : 0.4)
+        (on ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor).setFill()
         NSBezierPath(roundedRect:track,xRadius:9,yRadius:9).fill()
         let knob=NSRect(x:on ? track.maxX-16 : track.minX+2,y:track.minY+2,width:14,height:14)
-        NSColor.white.withAlphaComponent(isEnabled ? 1 : 0.7).setFill();NSBezierPath(ovalIn:knob).fill()
+        NSColor.white.setFill();NSBezierPath(ovalIn:knob).fill()
     }
     override func mouseDown(with event:NSEvent) { _ = toggle() }
     private func toggle()->Bool {
@@ -172,7 +178,7 @@ extension AppDelegate {
         menu.addItem(.separator())
         _ = menuItem(L("開啟 Noon", "Open Noon"),#selector(show),menu)
         let prefs=menuItem(L("設定…", "Settings…"),#selector(showSettings),menu);prefs.keyEquivalent=","
-        let quitEntry=menuItem(L("結束並還原輸出", "Quit and restore output"),#selector(quit),menu);quitEntry.keyEquivalent="q"
+        quitItem=menuItem(L("結束 Noon", "Quit Noon"),#selector(quit),menu);quitItem.keyEquivalent="q"
 
         let main=NSMenu(), mainItem=NSMenuItem();main.addItem(mainItem);let appMenu=NSMenu();mainItem.submenu=appMenu
         _ = menuItem(L("顯示控制面板", "Open control panel"),#selector(show),appMenu)
@@ -200,7 +206,7 @@ extension AppDelegate {
         p.nativeLabel.stringValue=L("原生音量", "Native volume")
         p.native.state=bridge.wanted ? .on : .off;p.native.isEnabled=canToggleNative
         p.native.setAccessibilityLabel(L("原生音量控制", "Native volume control"))
-        p.statusText.stringValue=bridge.controlSummary;p.status.tone=tone
+        p.statusText.stringValue=menuStatus;p.status.tone=tone
         p.reading.stringValue=connected ? Theme.formatDB(bridge.level ?? 0) : "—"
         p.reading.textColor=bridge.muted ? .secondaryLabelColor : .labelColor
         p.slider.minValue=bridge.range.minimum;p.slider.maxValue=bridge.range.maximum
@@ -211,15 +217,21 @@ extension AppDelegate {
         p.mute.setAccessibilityLabel(p.mute.toolTip)
         p.outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;p.outputs.isEnabled=connected
         p.outputs.setAccessibilityLabel(L("控制目標", "Control target"))
-        let range=bridge.range
-        p.hint.stringValue=bridge.muted ? L("已靜音 · 點喇叭取消", "Muted · Click the speaker to unmute")
-            : jackNote(bridge.channel).map { "\(bridge.channelName) · \($0)" }
-            ?? L("滑桿範圍 \(Theme.formatDB(range.minimum)) ～ \(Theme.formatDB(range.maximum)) dB", "Slider range \(Theme.formatDB(range.minimum)) to \(Theme.formatDB(range.maximum)) dB")
         let eqReady=connected && bridge.eqState != nil && !hasDraft
         eqItem.state=bridge.eqEnabled ? .on : .off;eqItem.isEnabled=eqReady
         btItem.state=bridge.btEnabled ? .on : .off;btItem.isEnabled=eqReady
+        p.besideChecks=bridge.eqEnabled || bridge.btEnabled
         presetParent.title=L("DAC 預設：\(bridge.loadedPresetTitle)", "DAC preset: \(bridge.loadedPresetTitle)")
         presetParent.isEnabled=eqReady
+        // Only native control moved the Mac's output, so only then is there one to restore.
+        quitItem.title=bridge.wanted ? L("結束並還原輸出", "Quit and restore output") : L("結束 Noon", "Quit Noon")
+    }
+    /// What the switch above does right now, or what is wrong. The switch already says whether it is on.
+    private var menuStatus:String {
+        guard bridge.failureMessage == nil, bridge.connected, bridge.enabled || !bridge.wanted else { return bridge.connected && bridge.locked ? L("DAC 音量已鎖定", "DAC volume is locked") : bridge.controlSummary }
+        if bridge.locked { return bridge.controlSummary }
+        if bridge.channel == 9, bridge.iemPlugged == false { return L("IEM 未插入", "IEM is not plugged in") }
+        return bridge.enabled ? L("音量鍵直接控制 DAC", "Volume keys control the DAC") : L("音量鍵不控制 DAC", "Volume keys don't control the DAC")
     }
     @objc func menuNativeChanged() { toggleBridge() }
     @objc func menuOutputChanged() {
