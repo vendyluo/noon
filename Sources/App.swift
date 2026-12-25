@@ -7,7 +7,10 @@ final class TrackingSlider:NSSlider {
     override func mouseDown(with event:NSEvent) { tracking=true;defer { tracking=false };super.mouseDown(with:event) }
 }
 final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDelegate {
-    var window:NSWindow!, bridge:Bridge!, item:NSStatusItem!, editor:EQEditor!
+    /// The control panel is large, so it is built the first time it opens, and closing it releases the window
+    /// with its screen buffers. `panel` keeps the views, so an EQ draft and the current page survive a close.
+    var window:NSWindow?, panel:NSSplitViewController?, windowRelease:DispatchWorkItem?
+    var bridge:Bridge!, item:NSStatusItem!, editor:EQEditor!
     var statusKnob:StatusKnob?
     var keyMonitor:Any?
     let hideDock=NSSwitch()
@@ -33,16 +36,17 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     var slider:TrackingSlider!, menuPanel:MenuPanel!
     var eqItem:NSMenuItem!, btItem:NSMenuItem!, presetParent:NSMenuItem!
     var presetItems:[NSMenuItem]=[]
-    var sleepObservers:[NSObjectProtocol]=[]
+    var sleepObservers:[NSObjectProtocol]=[], colorObserver:NSObjectProtocol?
     var lastChannel=0, lastUIUpdate=Date.distantPast
     func applicationDidFinishLaunching(_ notification:Notification) {
         do { bridge=try Bridge(midi:RMEConnection(),audio:SystemAudio(),settings:settings) }
         catch { NSAlert(error:error).runModal();NSApp.terminate(nil);return }
-        buildWindow()
         buildMenu()
         let nc=NSWorkspace.shared.notificationCenter
         sleepObservers.append(nc.addObserver(forName:NSWorkspace.willSleepNotification,object:nil,queue:.main) { [weak self] _ in self?.bridge.willSleep() })
         sleepObservers.append(nc.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main) { [weak self] _ in self?.bridge.didWake() })
+        // The dial and EQ curve redraw only when their values change; the accent color is not one of them.
+        colorObserver=NotificationCenter.default.addObserver(forName:NSColor.systemColorsDidChangeNotification,object:nil,queue:.main) { [weak self] _ in self?.dial.needsDisplay=true;self?.editor?.curve.needsDisplay=true }
         bridge.onUpdate = { [weak self] in self?.refresh() }
         refresh(force:true)
         applyDockPreference()
@@ -50,7 +54,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
             guard let self=self, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else { return event }
             switch event.charactersIgnoringModifiers {
             case ",": self.showSettings();return nil
-            case "w": self.window.performClose(nil);return nil
+            case "w": self.window?.performClose(nil);return nil
             case "q": self.quit();return nil
             default: return event
             }
@@ -79,16 +83,30 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         }
         lastUIUpdate=Date()
         statusKnob?.update(db:bridge.db,range:bridge.range)
-        label.stringValue=bridge.controlSummary
-        statusPill.tone=bridge.failureMessage != nil || (bridge.connected && !bridge.synchronized) ? .warning : !bridge.connected ? .offline : bridge.enabled ? (bridge.hasPending ? .busy : .live) : bridge.wanted ? .busy : .ready
-        connectionDetail.stringValue=bridge.failureMessage ?? L("控制目標：\(bridge.channelName) · Mac 輸出：\(bridge.routeName)", "Target: \(bridge.channelName) · Mac output: \(bridge.routeName)")
-        for b in stepButtons { b.isEnabled=bridge.synchronized }
-        hideDock.state=settings.hideDock ? .on : .off
-        openOnLaunch.state=settings.showWindowOnLaunch ? .on : .off
         let value=(bridge.connected ? bridge.db : nil).map { String(format:"%.1f",$0) } ?? "—"
         item.button?.title=settings.showDB ? " \(value)" : "";item.button?.appearsDisabled = !bridge.connected;item.button?.toolTip="Detent · \(Localization.translated(bridge.status))"
         let range=bridge.range
         let shown=min(range.maximum,max(range.minimum,bridge.db ?? range.minimum))
+        refreshMenu(shown:shown)
+        for i in presetItems {
+            let name=bridge.presetNames[i.tag] ?? L("讀取中…", "Loading…")
+            i.title="\(i.tag). \(name.isEmpty ? L("未命名", "Unnamed") : name)\(bridge.emptyPresets.contains(i.tag) ? L("（空白）", " (empty)") : "")"
+            i.isEnabled=bridge.connected && !hasDraft && bridge.presetNames[i.tag] != nil && !bridge.emptyPresets.contains(i.tag)
+            i.state=bridge.loadedPreset == i.tag ? .on : .off
+        }
+        if panel != nil { refreshPanel(shown:shown) }
+    }
+    var hasDraft:Bool { editor?.dirty == true }
+    var tone:StatusPill.Tone { bridge.failureMessage != nil || (bridge.connected && !bridge.synchronized) ? .warning : !bridge.connected ? .offline : bridge.enabled ? (bridge.hasPending ? .busy : .live) : bridge.wanted ? .busy : .ready }
+    var canToggleNative:Bool { bridge.wanted || bridge.synchronized }
+    func refreshPanel(shown:Double) {
+        let range=bridge.range
+        label.stringValue=bridge.controlSummary
+        statusPill.tone=tone
+        connectionDetail.stringValue=bridge.failureMessage ?? L("控制目標：\(bridge.channelName) · Mac 輸出：\(bridge.routeName)", "Target: \(bridge.channelName) · Mac output: \(bridge.routeName)")
+        for b in stepButtons { b.isEnabled=bridge.synchronized }
+        hideDock.state=settings.hideDock ? .on : .off
+        openOnLaunch.state=settings.showWindowOnLaunch ? .on : .off
         dial.minValue=range.minimum;dial.maxValue=range.maximum;if !dial.tracking { dial.value=shown }
         dial.hasValue=bridge.connected;dial.muted=bridge.hardwareMuted;dial.mutedText=L("靜音", "Muted");dial.isEnabled=bridge.synchronized
         targetTitle.stringValue=bridge.channelName;targetDetail.stringValue=([3:"RCA／XLR",6:"6.3 mm",9:"3.5 mm"][bridge.channel] ?? "")+(jackNote(bridge.channel).map { " · \($0)" } ?? "")
@@ -98,29 +116,22 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         sideKnob.contentTintColor=bridge.connected ? (bridge.hardwareMuted ? .systemRed : .controlAccentColor) : .tertiaryLabelColor
         sideTarget.stringValue=bridge.channelName;sideReading.stringValue=bridge.connected ? "\(Theme.formatDB(bridge.db ?? 0)) dB\(bridge.hardwareMuted ? L(" · 靜音", " · Muted") : "")" : L("離線", "Offline")
         if lastChannel != bridge.channel { lastChannel=bridge.channel;rangeFeedback.stringValue="";rangeFeedback.isHidden=true;outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;floor.stringValue=String(format:"%.1f",range.minimum);ceiling.stringValue=String(format:"%.1f",range.maximum) }
-        toggle.title=bridge.wanted ? L("停用並還原輸出", "Disable and restore output") : L("啟用原生音量", "Enable native volume");toggle.isEnabled=bridge.wanted || bridge.synchronized
+        toggle.title=bridge.wanted ? L("停用並還原輸出", "Disable and restore output") : L("啟用原生音量", "Enable native volume");toggle.isEnabled=canToggleNative
         Theme.setProminent(toggle,!bridge.wanted)
-        refreshMenu(value:value,shown:shown)
         mute.state=bridge.hardwareMuted ? .on : .off;mute.isEnabled=bridge.synchronized
         mute.image=Theme.symbol(bridge.hardwareMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",13);mute.contentTintColor=bridge.hardwareMuted ? .systemRed : nil
-        for i in presetItems {
-            let name=bridge.presetNames[i.tag] ?? L("讀取中…", "Loading…")
-            i.title="\(i.tag). \(name.isEmpty ? L("未命名", "Unnamed") : name)\(bridge.emptyPresets.contains(i.tag) ? L("（空白）", " (empty)") : "")"
-            i.isEnabled=bridge.connected && !editor.dirty && bridge.presetNames[i.tag] != nil && !bridge.emptyPresets.contains(i.tag)
-            i.state=bridge.loadedPreset == i.tag ? .on : .off
-        }
         restore.state=settings.autoRestore ? .on : .off;showDB.state=settings.showDB ? .on : .off
         let login=SMAppService.mainApp.status
         launch.state=login == .enabled ? .on : .off
         loginStatus.stringValue=login == .requiresApproval ? L("登入啟動等待系統核准：請開啟「登入項目設定」。", "Login launch needs approval. Open Login Items to allow it.") : L("登入啟動由 macOS 登入項目管理；移動 App 後需重新設定。", "Managed by macOS Login Items. Set it up again if you move this app.")
-        editor.refresh()
+        editor?.refresh()
     }
     /// Only the IEM jack is reported by the DAC; Phones and Line Out have no plug sensing.
     func jackNote(_ channel:Int)->String? {
         guard channel == 9, bridge.connected, let plugged=bridge.iemPlugged else { return nil }
         return plugged ? L("已插入", "Plugged in") : L("未插入", "Not plugged in")
     }
-    func report(_ error:Error) { show();let a=NSAlert(error:error);a.beginSheetModal(for:window) }
+    func report(_ error:Error) { show();let a=NSAlert(error:error);if let window { a.beginSheetModal(for:window) } }
     func attempt(_ action:()throws->Void) { do { try action();refresh(force:true) } catch { report(error) } }
     @objc func slide(_ sender:NSControl) { attempt { try bridge.setVolume(sender.doubleValue) } }
     // Step from the level the UI shows (the floor, when the hardware sits below it).
@@ -132,7 +143,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     @objc func toggleBT() { attempt { try bridge.setBTEnabled(!bridge.btEnabled) } }
     @objc func menuPreset(_ sender:NSMenuItem) { attempt { try bridge.selectPreset(sender.tag) } }
     @objc func selectOutput() {
-        if editor.dirty { outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")));return }
+        if hasDraft { outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")));return }
         bridge.select(channel:[3,6,9][max(0,outputs.selectedSegment)]);refresh(force:true)
     }
     @objc func toggleBridge() { if bridge.wanted { bridge.disable();refresh(force:true) } else { attempt { try bridge.enable() } } }
@@ -160,11 +171,28 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     func applyDockPreference() { NSApp.setActivationPolicy(settings.hideDock ? .accessory : .regular) }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows:Bool)->Bool { show();return false }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        guard editor?.dirty == true else { return .terminateNow }
+        guard hasDraft else { return .terminateNow }
         show();let alert=NSAlert();alert.messageText=L("EQ 有尚未套用的編輯", "You have unapplied EQ edits");alert.informativeText=L("結束會捨棄草稿，DAC 目前設定不變。", "Quitting discards the draft. Current DAC settings will stay unchanged.");alert.addButton(withTitle:L("繼續編輯", "Keep editing"));alert.addButton(withTitle:L("捨棄並結束", "Discard and quit"))
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
-    @objc func show() { if window.isMiniaturized { window.deminiaturize(nil) };window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true) }
+    @objc func show() {
+        windowRelease?.cancel();windowRelease=nil
+        if window == nil { buildWindow() }
+        guard let window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) };window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
+    }
+    func windowWillClose(_ notification:Notification) {
+        // AppKit is still closing the window here; let it finish. Showing it again cancels the release.
+        let release=DispatchWorkItem { [weak self] in self?.releaseWindow() }
+        windowRelease?.cancel();windowRelease=release;DispatchQueue.main.asyncAfter(deadline:.now()+1,execute:release)
+    }
+    func releaseWindow() {
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        // Detaching ends text editing, which the EQ fields report as a change even when nothing was typed.
+        let hadDraft=hasDraft
+        window.delegate=nil;window.contentViewController=nil;self.window=nil;windowRelease=nil
+        if hasDraft && !hadDraft { editor.discardDraft() }
+    }
     @objc func quit() { NSApp.terminate(nil) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { false }
     func applicationWillTerminate(_ notification:Notification) {

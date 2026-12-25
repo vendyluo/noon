@@ -182,13 +182,13 @@ extension AppDelegate {
         if #available(macOS 14,*) { return .sectionHeader(title:title) }
         let i=NSMenuItem(title:title,action:nil,keyEquivalent:"");i.isEnabled=false;return i
     }
-    func refreshMenu(value:String,shown:Double) {
+    func refreshMenu(shown:Double) {
         guard let p=menuPanel else { return }
         let connected=bridge.connected, ready=bridge.synchronized
         p.nativeLabel.stringValue=L("原生音量", "Native volume")
-        p.native.state=bridge.wanted ? .on : .off;p.native.isEnabled=toggle.isEnabled
+        p.native.state=bridge.wanted ? .on : .off;p.native.isEnabled=canToggleNative
         p.native.setAccessibilityLabel(L("原生音量控制", "Native volume control"))
-        p.statusText.stringValue=bridge.controlSummary;p.status.tone=statusPill.tone
+        p.statusText.stringValue=bridge.controlSummary;p.status.tone=tone
         p.reading.stringValue=connected ? Theme.formatDB(bridge.db ?? 0) : "—"
         p.reading.textColor=bridge.hardwareMuted ? .secondaryLabelColor : .labelColor
         p.slider.minValue=bridge.range.minimum;p.slider.maxValue=bridge.range.maximum
@@ -203,7 +203,7 @@ extension AppDelegate {
         p.hint.stringValue=bridge.hardwareMuted ? L("已靜音 · 點喇叭取消", "Muted · Click the speaker to unmute")
             : jackNote(bridge.channel).map { "\(bridge.channelName) · \($0)" }
             ?? L("滑桿範圍 \(Theme.formatDB(range.minimum)) ～ \(Theme.formatDB(range.maximum)) dB", "Slider range \(Theme.formatDB(range.minimum)) to \(Theme.formatDB(range.maximum)) dB")
-        let eqReady=connected && bridge.eqState != nil && !editor.dirty
+        let eqReady=connected && bridge.eqState != nil && !hasDraft
         eqItem.state=bridge.eqEnabled ? .on : .off;eqItem.isEnabled=eqReady
         btItem.state=bridge.btEnabled ? .on : .off;btItem.isEnabled=eqReady
         presetParent.title=L("DAC 預設：\(bridge.loadedPresetTitle)", "DAC preset: \(bridge.loadedPresetTitle)")
@@ -212,11 +212,11 @@ extension AppDelegate {
     @objc func menuNativeChanged() { toggleBridge() }
     @objc func menuOutputChanged() {
         let channel=[3,6,9][max(0,menuPanel.outputs.selectedSegment)]
-        guard !editor.dirty else {
+        guard !hasDraft else {
             menuPanel.outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0
             item.menu?.cancelTracking();show();report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")));return
         }
         bridge.select(channel:channel);refresh(force:true)
     }
-    @objc func showEQ() { navigation.selectRowIndexes(IndexSet(integer:1),byExtendingSelection:false);displayPage(1);show() }
+    @objc func showEQ() { if panel == nil { buildPanel() };navigation.selectRowIndexes(IndexSet(integer:1),byExtendingSelection:false);displayPage(1);show() }
 }

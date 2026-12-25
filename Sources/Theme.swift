@@ -106,17 +106,18 @@ final class StatusPill:NSView {
 }
 
 /// Large rotary volume control. Drag vertically, scroll, or use arrow keys; ⌥ gives 0.1 dB steps.
+/// Every device poll assigns all of these; redrawing unchanged values piles up hundreds of MB of drawing buffers.
 final class VolumeDial:NSControl {
-    var minValue = -114.5 { didSet { needsDisplay=true } }
-    var maxValue = 0.0 { didSet { needsDisplay=true } }
-    var value = -114.5 { didSet { needsDisplay=true } }
-    var hasValue=false { didSet { needsDisplay=true } }
-    var muted=false { didSet { needsDisplay=true } }
-    var mutedText="Muted" { didSet { needsDisplay=true } }
+    var minValue = -114.5 { didSet { if minValue != oldValue { needsDisplay=true } } }
+    var maxValue = 0.0 { didSet { if maxValue != oldValue { needsDisplay=true } } }
+    var value = -114.5 { didSet { if value != oldValue { needsDisplay=true } } }
+    var hasValue=false { didSet { if hasValue != oldValue { needsDisplay=true } } }
+    var muted=false { didSet { if muted != oldValue { needsDisplay=true } } }
+    var mutedText="Muted" { didSet { if mutedText != oldValue { needsDisplay=true } } }
     private(set) var tracking=false
     private var dragOrigin:NSPoint = .zero, dragStart=0.0
     override var doubleValue:Double { get { value } set { value=newValue } }
-    override var isEnabled:Bool { didSet { needsDisplay=true } }
+    override var isEnabled:Bool { didSet { if isEnabled != oldValue { needsDisplay=true } } }
     override var intrinsicContentSize:NSSize { NSSize(width:236,height:214) }
     override var acceptsFirstResponder:Bool { isEnabled }
     override var focusRingMaskBounds:NSRect { dialRect }

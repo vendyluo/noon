@@ -31,7 +31,7 @@ extension AppDelegate {
             if let label=v.accessibilityLabel() { v.setAccessibilityLabel(Localization.translated(label)) }
             for child in v.subviews { walk(child) }
         }
-        if let content=window?.contentView { walk(content) }
+        if let content=panel?.view { walk(content) }
         for page in pages { walk(page) }
         if let m=item?.menu { menu(m) }
         if let m=NSApp.mainMenu { menu(m) }

@@ -29,7 +29,7 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate {
         let page=pages[index];page.translatesAutoresizingMaskIntoConstraints=false;pageHost.addSubview(page)
         NSLayoutConstraint.activate([page.leadingAnchor.constraint(equalTo:pageHost.leadingAnchor),page.trailingAnchor.constraint(equalTo:pageHost.trailingAnchor),page.topAnchor.constraint(equalTo:pageHost.topAnchor),page.bottomAnchor.constraint(equalTo:pageHost.bottomAnchor)])
     }
-    @objc func showSettings() { navigation.selectRowIndexes(IndexSet(integer:2),byExtendingSelection:false);displayPage(2);show() }
+    @objc func showSettings() { if panel == nil { buildPanel() };navigation.selectRowIndexes(IndexSet(integer:2),byExtendingSelection:false);displayPage(2);show() }
     func stack(_ views:[NSView],spacing:CGFloat=12)->NSStackView {
         let s=NSStackView(views:views);s.orientation = .vertical;s.alignment = .leading;s.spacing=spacing;return s
     }
@@ -93,9 +93,15 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate {
             footer.leadingAnchor.constraint(equalTo:sideView.leadingAnchor,constant:12),footer.trailingAnchor.constraint(equalTo:sideView.trailingAnchor,constant:-12),footer.bottomAnchor.constraint(equalTo:sideView.bottomAnchor,constant:-14)])
     }
     func buildWindow() {
-        window=NSWindow(contentRect:NSRect(x:0,y:0,width:1000,height:760),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+        if panel == nil { buildPanel() }
+        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1000,height:760),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
         window.titleVisibility = .hidden;window.titlebarAppearsTransparent=true;window.titlebarSeparatorStyle = .none;window.isMovableByWindowBackground=true
         window.delegate=self;window.isReleasedWhenClosed=false;window.title="Detent";window.minSize=NSSize(width:900,height:660);window.center();window.setFrameAutosaveName("DetentMain")
+        window.contentViewController=panel
+        self.window=window
+    }
+    /// Runs once: the controls it configures live as long as the app.
+    func buildPanel() {
         let split=NSSplitViewController(), side=NSViewController(), main=NSViewController()
         // macOS 26+ draws the sidebar as floating Liquid Glass; a custom material would cover it.
         let sideView:NSView
@@ -107,7 +113,7 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate {
         let mainItem=NSSplitViewItem(viewController:main)
         // Let the ambient background run under the glass sidebar; content follows the safe area.
         if #available(macOS 26,*) { mainItem.automaticallyAdjustsSafeAreaInsets=true }
-        split.addSplitViewItem(mainItem);window.contentViewController=split
+        split.addSplitViewItem(mainItem)
         let leading=main.view.safeAreaLayoutGuide.leadingAnchor
 
         pageTitle.font = .systemFont(ofSize:26,weight:.bold)
@@ -168,5 +174,6 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate {
         let device=card(L("裝置連線", "Device connection"),[text(L("USB 重接或喚醒後會先讀取 DAC 狀態，再恢復控制。手動改選其他 Mac 輸出時，不會自動搶回。", "After USB reconnect or wake, device state is read before control resumes. Selecting another Mac output prevents automatic takeover."),size:12,secondary:true),row([button(L("重新同步", "Sync now"),#selector(resync)),button(L("重新綁定 DAC", "Pair DAC again"),#selector(rebind))])])
         pages=[volumePage,eqPage,scrollPage([startup,appearance,range,device])]
         navigation.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false);displayPage(0)
+        panel=split;refresh(force:true)
     }
 }

@@ -35,7 +35,7 @@ Source release: **App 0.6.0 / driver 0.4.0**. There is no signed and notarized D
 - Exactly one RME ADI-2 DAC connected over USB, with firmware supporting the official MIDI remote protocol. ADI-2 Pro and 2/4 Pro are not supported.
 - Administrator authentication to install the HAL driver.
 
-Seven test suites pass, including simulated failures and recovery. 0.6.0 / 0.4.0 has been installed and used on macOS 27 with an ADI-2 DAC FS, covering volume, output switching, EQ and DAC preset load/save. Extended playback, physical reconnect and sleep/wake coverage across machines remains incomplete.
+Eight test suites pass, including simulated failures and recovery. 0.6.0 / 0.4.0 has been installed and used on macOS 27 with an ADI-2 DAC FS, covering volume, output switching, EQ and DAC preset load/save. Extended playback, physical reconnect and sleep/wake coverage across machines remains incomplete.
 
 ## Build and test
 

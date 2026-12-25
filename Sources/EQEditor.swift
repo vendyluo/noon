@@ -1,9 +1,10 @@
 import AppKit
 
 final class EQCurveView:NSView {
-    var state:EQState? { didSet { needsDisplay=true } }
-    var reference:EQState? { didSet { needsDisplay=true } }
-    var rightChannel=false { didSet { needsDisplay=true } }
+    // Refreshed on every device poll, so only a real change may redraw.
+    var state:EQState? { didSet { if state != oldValue { needsDisplay=true } } }
+    var reference:EQState? { didSet { if reference != oldValue { needsDisplay=true } } }
+    var rightChannel=false { didSet { if rightChannel != oldValue { needsDisplay=true } } }
     var editable=false
     /// Called while dragging a handle: band index (0–4 EQ, 5 Bass, 6 Treble), frequency, gain.
     var onDrag:((Int,Double,Double)->Void)?
