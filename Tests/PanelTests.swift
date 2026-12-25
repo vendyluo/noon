@@ -15,7 +15,7 @@ import AppKit
   assert(delegate.panel == nil && delegate.window == nil && delegate.editor == nil)
   assert(delegate.menuPanel.native.isEnabled && delegate.menuPanel.status.tone == .ready && delegate.menuPanel.reading.stringValue=="−10.0")
   delegate.menuPanel.outputs.selectedSegment=1;delegate.menuOutputChanged()
-  assert(delegate.bridge.channel==6 && delegate.menuPanel.reading.stringValue=="−30.0" && delegate.eqItem.isEnabled && delegate.panel == nil)
+  assert(delegate.bridge.channel==6 && delegate.menuPanel.reading.stringValue=="−30.0" && delegate.eqRow.isEnabled && delegate.panel == nil)
 
   // The menu says what native control does, what is wrong, and offers to restore the output only if it moved it.
   func menuSays(_ status:String,_ quit:String) { delegate.refresh(force:true);assert(delegate.menuPanel.statusText.stringValue==status && delegate.quitItem.title==quit,delegate.menuPanel.statusText.stringValue+" / "+delegate.quitItem.title) }
@@ -24,12 +24,18 @@ import AppKit
   delegate.bridge.disable();menuSays("音量鍵不控制 DAC","結束 Noon")
   midi.hardware(6,13,1);menuSays("DAC 音量已鎖定","結束 Noon");midi.hardware(6,13,0)
   midi.hardware(3,2,0);delegate.bridge.select(channel:9);menuSays("IEM 未插入","結束 Noon");midi.hardware(3,2,1);menuSays("音量鍵不控制 DAC","結束 Noon");delegate.bridge.select(channel:6);delegate.refresh(force:true)
-  // Without a check mark the menu moves its titles left, and the panel above them follows.
-  func panelLeft()->CGFloat { delegate.menuPanel.layoutSubtreeIfNeeded();return delegate.menuPanel.convert(delegate.menuPanel.outputs.bounds,from:delegate.menuPanel.outputs).minX }
-  if #available(macOS 26,*) {
-   assert(delegate.btItem.state == .on && panelLeft()==30);midi.hardware(7,20,0);delegate.refresh(force:true)
-   assert(delegate.btItem.state == .off && delegate.eqItem.state == .off && panelLeft()==18);midi.hardware(7,20,1);delegate.refresh(force:true);assert(panelLeft()==30)
-  }
+  // Nothing stands in the margin: panel, switch lines and titles share one left edge, all switches one right edge, and no line has a check mark.
+  func edges(_ v:NSView,in root:NSView)->NSRect { root.layoutSubtreeIfNeeded();return root.convert(v.alignmentRect(forFrame:v.bounds),from:v) }
+  let rows:[MenuSwitchRow]=[delegate.eqRow,delegate.btRow], top=delegate.menuPanel!
+  assert(edges(top.outputs,in:top).minX==MenuPanel.leading && delegate.item.menu!.items.allSatisfy { $0.state == .off } && !delegate.item.menu!.showsStateColumn)
+  for row in rows { assert(edges(row.toggle,in:row).maxX==edges(top.native,in:top).maxX && row.toggle.isEnabled && edges(row.subviews[0],in:row).minX==edges(top.title,in:top).minX) }
+  // A click anywhere on the line flips the switch, which waits for the DAC without jumping back.
+  assert(delegate.btRow.toggle.state == .on && delegate.eqRow.toggle.state == .off)
+  assert(delegate.btRow.hitTest(NSPoint(x:30,y:12)) === delegate.btRow.toggle && delegate.btRow.hitTest(NSPoint(x:30,y:40)) == nil)
+  let sent=midi.writes.count;midi.acknowledge=false;_ = delegate.btRow.toggle.accessibilityPerformPress();delegate.refresh(force:true)
+  assert(delegate.btRow.toggle.state == .off && delegate.bridge.btEnabled && midi.writes.count>sent)
+  midi.acknowledge=true;midi.snapshot();delegate.refresh(force:true);assert(delegate.btRow.toggle.state == .off && !delegate.bridge.btEnabled)
+  _ = delegate.btRow.toggle.accessibilityPerformPress();delegate.refresh(force:true);assert(delegate.btRow.toggle.state == .on && delegate.bridge.btEnabled);midi.writes.removeAll()
   // A switch that is off is a pale track in light and a dim one in dark, never solid black or white.
   for (name,range) in [(NSAppearance.Name.aqua,0.55...0.9),(.darkAqua,0.1...0.5)] {
    let toggle=MenuToggle(frame:NSRect(x:0,y:0,width:32,height:18)), rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:32,pixelsHigh:18,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
@@ -107,7 +113,7 @@ import AppKit
   while delegate.window != nil && Date()<deadline { _ = RunLoop.main.run(mode:.default,before:Date().addingTimeInterval(0.05)) }
   assert(delegate.window == nil && delegate.panel?.view.window == nil,"Closing keeps the window")
   delegate.refresh(force:true)
-  assert(delegate.hasDraft && !delegate.eqItem.isEnabled && delegate.presetItems.allSatisfy { !$0.isEnabled })
+  assert(delegate.hasDraft && !delegate.eqRow.isEnabled && delegate.presetItems.allSatisfy { !$0.isEnabled })
   delegate.buildWindow()
   assert(delegate.window?.frame==frame && delegate.window?.contentViewController===delegate.panel)
   assert(delegate.navigation.selectedRow==1 && delegate.window?.title=="等化器" && delegate.pages[1].window===delegate.window)
@@ -116,7 +122,7 @@ import AppKit
   // An apply that the DAC confirms after the window is gone still ends the draft, so the menu works again.
   delegate.editor.discardDraft();delegate.editor.gains[2].stringValue="-1.0";delegate.editor.changed();midi.acknowledge=false;delegate.editor.applyChanges()
   assert(delegate.hasDraft && delegate.editor.pendingApply);delegate.releaseWindow()
-  midi.acknowledge=true;midi.snapshot();delegate.refresh(force:true);assert(!delegate.hasDraft && delegate.eqItem.isEnabled)
+  midi.acknowledge=true;midi.snapshot();delegate.refresh(force:true);assert(!delegate.hasDraft && delegate.eqRow.isEnabled)
   delegate.buildWindow()
   midi.present=false;midi.onTopology?();delegate.refresh(force:true);assert(!delegate.bridge.connected && !delegate.noticeRow.isHidden)
   fits("offline")

@@ -14,11 +14,8 @@ final class MenuPanel:NSView {
     let slider=TrackingSlider(value:0,minValue:-114.5,maxValue:0,target:nil,action:nil)
     let outputs=MenuSegments(labels:["Line Out","Phones","IEM"])
     static let width:CGFloat=300
-    /// The panel starts where the menu itself starts its titles. macOS 26 gives check marks room only while there are any.
-    var besideChecks=true { didSet { left.constant=Self.leading(besideChecks) } }
-    private static func leading(_ checks:Bool)->CGFloat { if #available(macOS 26,*) { return checks ? 30 : 18 };return 22 }
-    private lazy var left=stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:Self.leading(true))
-    private let stack=NSStackView()
+    /// Where a menu without check marks starts its titles, and where it ends its separators. Everything keeps to these two lines.
+    static let leading:CGFloat={ if #available(macOS 26,*) { return 16 };return 14 }(), trailing:CGFloat=16
 
     init() {
         super.init(frame:NSRect(x:0,y:0,width:Self.width,height:10))
@@ -41,12 +38,12 @@ final class MenuPanel:NSView {
         let value=line([reading,unit],spacing:4);value.alignment = .firstBaseline
         let levelRow=line([value,spacer2,mute])
         // The output comes first: the level below it is that output's.
-        stack.setViews([header,status,outputs,levelRow,slider],in:.leading)
+        let stack=NSStackView(views:[header,status,outputs,levelRow,slider])
         stack.orientation = .vertical;stack.alignment = .leading;stack.spacing=8
         stack.setCustomSpacing(2,after:header);stack.setCustomSpacing(12,after:status);stack.setCustomSpacing(10,after:outputs);stack.setCustomSpacing(2,after:levelRow)
         stack.translatesAutoresizingMaskIntoConstraints=false;addSubview(stack)
         NSLayoutConstraint.activate([
-            left,stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-16),
+            stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:Self.leading),stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-Self.trailing),
             stack.topAnchor.constraint(equalTo:topAnchor,constant:10),stack.bottomAnchor.constraint(equalTo:bottomAnchor,constant:-8),
             widthAnchor.constraint(equalToConstant:Self.width)
         ])
@@ -84,6 +81,27 @@ final class MenuToggle:NSControl {
     override func isAccessibilityElement()->Bool { true }
     override func accessibilityRole()->NSAccessibility.Role? { .checkBox }
     override func accessibilityPerformPress()->Bool { toggle() }
+}
+
+/// A menu line that is on or off: its name on the left like any other title, a switch on the right like the one at the top.
+/// Unlike a check mark it leaves the margin empty, and flipping it keeps the menu open, so EQ can be compared by ear.
+final class MenuSwitchRow:NSView {
+    let toggle=MenuToggle()
+    private let name:NSTextField
+    var isEnabled=true { didSet { toggle.isEnabled=isEnabled;name.textColor=isEnabled ? .labelColor : .tertiaryLabelColor } }
+    init(_ title:String,_ target:AnyObject,_ action:Selector) {
+        name=NSTextField(labelWithString:title)
+        super.init(frame:NSRect(x:0,y:0,width:MenuPanel.width,height:24));autoresizingMask=[.width]
+        name.font = .menuFont(ofSize:0);toggle.target=target;toggle.action=action;toggle.setAccessibilityLabel(title);name.setAccessibilityElement(false)
+        for v in [name,toggle] { v.translatesAutoresizingMaskIntoConstraints=false;addSubview(v);v.centerYAnchor.constraint(equalTo:centerYAnchor).isActive=true }
+        name.leadingAnchor.constraint(equalTo:leadingAnchor,constant:MenuPanel.leading).isActive=true
+        toggle.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-MenuPanel.trailing).isActive=true
+    }
+    required init?(coder:NSCoder) { nil }
+    var title:String { get { name.stringValue } set { name.stringValue=newValue;toggle.setAccessibilityLabel(newValue) } }
+    // The whole line is the target, as with every other line of the menu.
+    override func hitTest(_ point:NSPoint)->NSView? { super.hitTest(point) == nil ? nil : toggle }
+    override var mouseDownCanMoveWindow:Bool { false }
 }
 
 /// The dial's ring laid flat: detents light up to the knob, in the accent color NSSlider drops in a menu.
@@ -158,7 +176,7 @@ extension AppDelegate {
         statusKnob=StatusKnob(item.button)
         item.button?.image=StatusKnob.image(position:0.5,amplitude:0)
         item.button?.imagePosition = .imageLeading;item.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular);item.button?.setAccessibilityLabel(L("Noon 音量控制", "Noon volume control"))
-        let menu=NSMenu();menu.autoenablesItems=false;menu.delegate=self;item.menu=menu
+        let menu=NSMenu();menu.autoenablesItems=false;menu.showsStateColumn=false;menu.delegate=self;item.menu=menu
 
         let panel=MenuPanel();menuPanel=panel;slider=panel.slider
         panel.slider.target=self;panel.slider.action=#selector(slide)
@@ -168,9 +186,8 @@ extension AppDelegate {
         let top=NSMenuItem();top.view=panel;menu.addItem(top)
 
         menu.addItem(.separator())
-        menu.addItem(sectionHeader(L("等化器", "Equalizer")))
-        eqItem=menuItem(L("啟用 EQ", "EQ on"),#selector(toggleEQ),menu)
-        btItem=menuItem("Bass／Treble",#selector(toggleBT),menu)
+        eqRow=MenuSwitchRow(L("等化器", "Equalizer"),self,#selector(toggleEQ));btRow=MenuSwitchRow("Bass／Treble",self,#selector(toggleBT))
+        for row in [eqRow!,btRow!] { let line=NSMenuItem();line.view=row;menu.addItem(line) }
         presetParent=menuItem(L("DAC 預設", "DAC presets"),nil,menu);let presets=NSMenu();presets.autoenablesItems=false;presetParent.submenu=presets
         for n in 1...20 { presetItems.append(menuItem(L("\(n). 讀取中…", "\(n). Loading…"),#selector(menuPreset),presets,tag:n)) }
         _ = menuItem(L("編輯 EQ…", "Edit EQ…"),#selector(showEQ),menu)
@@ -196,10 +213,6 @@ extension AppDelegate {
         standard(L("視窗", "Window"),[(L("縮到最小", "Minimize"),#selector(NSWindow.performMiniaturize(_:)),"m"),(L("關閉", "Close"),#selector(NSWindow.performClose(_:)),"w")])
         NSApp.mainMenu=main
     }
-    func sectionHeader(_ title:String)->NSMenuItem {
-        if #available(macOS 14,*) { return .sectionHeader(title:title) }
-        let i=NSMenuItem(title:title,action:nil,keyEquivalent:"");i.isEnabled=false;return i
-    }
     func refreshMenu(shown:Double) {
         guard let p=menuPanel else { return }
         let connected=bridge.connected, ready=bridge.synchronized
@@ -218,9 +231,9 @@ extension AppDelegate {
         p.outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;p.outputs.isEnabled=connected
         p.outputs.setAccessibilityLabel(L("控制目標", "Control target"))
         let eqReady=connected && bridge.eqState != nil && !hasDraft
-        eqItem.state=bridge.eqEnabled ? .on : .off;eqItem.isEnabled=eqReady
-        btItem.state=bridge.btEnabled ? .on : .off;btItem.isEnabled=eqReady
-        p.besideChecks=bridge.eqEnabled || bridge.btEnabled
+        eqRow.title=L("等化器", "Equalizer");eqRow.isEnabled=eqReady;btRow.isEnabled=eqReady
+        // A flipped switch stays where it was put until the DAC has answered.
+        if !bridge.hasPending { eqRow.toggle.state=bridge.eqEnabled ? .on : .off;btRow.toggle.state=bridge.btEnabled ? .on : .off }
         presetParent.title=L("DAC 預設：\(bridge.loadedPresetTitle)", "DAC preset: \(bridge.loadedPresetTitle)")
         presetParent.isEnabled=eqReady
         // Only native control moved the Mac's output, so only then is there one to restore.

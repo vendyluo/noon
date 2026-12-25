@@ -42,7 +42,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     let showDB=NSSwitch()
     let loginStatus=NSTextField(labelWithString:""), floor=NSTextField(string:""), ceiling=NSTextField(string:"")
     var slider:TrackingSlider!, menuPanel:MenuPanel!
-    var eqItem:NSMenuItem!, btItem:NSMenuItem!, presetParent:NSMenuItem!, quitItem:NSMenuItem!
+    var eqRow:MenuSwitchRow!, btRow:MenuSwitchRow!, presetParent:NSMenuItem!, quitItem:NSMenuItem!
     var presetItems:[NSMenuItem]=[]
     var sleepObservers:[NSObjectProtocol]=[], colorObserver:NSObjectProtocol?
     var lastChannel=0, lastUIUpdate=Date.distantPast
@@ -155,8 +155,8 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     @objc func louder() { attempt { try bridge.setVolume(max(bridge.level ?? -40,bridge.range.minimum)+0.5) } }
     @objc func muteFromCheckbox() { attempt { try bridge.setMuted(mute.state == .on) } }
     @objc func toggleMute() { attempt { try bridge.setMuted(!bridge.muted) } }
-    @objc func toggleEQ() { attempt { try bridge.setEQEnabled(!bridge.eqEnabled) } }
-    @objc func toggleBT() { attempt { try bridge.setBTEnabled(!bridge.btEnabled) } }
+    @objc func toggleEQ() { attempt { try bridge.setEQEnabled(eqRow.toggle.state == .on) } }
+    @objc func toggleBT() { attempt { try bridge.setBTEnabled(btRow.toggle.state == .on) } }
     @objc func menuPreset(_ sender:NSMenuItem) { attempt { try bridge.selectPreset(sender.tag) } }
     @objc func selectOutput() {
         if hasDraft { outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")));return }
