@@ -1,7 +1,7 @@
 import AppKit
 
 final class EQCurveView:NSView {
-    // Refreshed on every device poll, so only a real change may redraw.
+    // Refreshed with everything else, so only a real change may redraw.
     var state:EQState? { didSet { if state != oldValue { needsDisplay=true } } }
     var reference:EQState? { didSet { if reference != oldValue { needsDisplay=true } } }
     var rightChannel=false { didSet { if rightChannel != oldValue { needsDisplay=true } } }

@@ -83,10 +83,14 @@ final class FakeAudio:AudioTransport {
     func box()throws->AudioObjectID { 7 }
     func configure(_ b:AudioObjectID,_ s:String)throws { if failRange && s.hasPrefix("volumeRange=") { throw BridgeError.message("range failed") }; configurations.append(s); if s.hasPrefix("bridgeReady=") { gate=s.hasSuffix("1") } }
     func volume(_ id:AudioDeviceID,_ c:UInt32)throws->Float { c==2 ? rightScalar ?? scalar : scalar }
-    func setVolume(_ id:AudioDeviceID,_ v:Float)throws { if failVolume { throw BridgeError.message("volume failed") }; scalar=v; rightScalar=nil }
-    func setVolume(_ id:AudioDeviceID,left:Float,right:Float)throws { if failVolume { throw BridgeError.message("volume failed") }; scalar=left; rightScalar=right }
+    func setVolume(_ id:AudioDeviceID,_ v:Float)throws { if failVolume { throw BridgeError.message("volume failed") }; if scalar != v { announce() }; scalar=v; rightScalar=nil }
+    func setVolume(_ id:AudioDeviceID,left:Float,right:Float)throws { if failVolume { throw BridgeError.message("volume failed") }; if scalar != left { announce() }; scalar=left; rightScalar=right }
     func muted(_ id:AudioDeviceID)throws->Bool { mute }
     func setMute(_ id:AudioDeviceID,_ v:Bool)throws { mute=v }
     func defaultDevice(_ s:Bool)throws->AudioDeviceID { s ? system : normal }
     func setDefault(_ id:AudioDeviceID,_ s:Bool)throws { if s { system=id } else { normal=id } }
+    /// Announcements arrive later, on the main queue, like Core Audio's. `silent` is a proxy that makes none.
+    var silent=false, watched:AudioDeviceID?, changed:((Bool)->Void)?
+    func watch(_ proxy:AudioDeviceID?,_ changed:@escaping(Bool)->Void) { watched=proxy;self.changed=changed }
+    func announce(level:Bool=true) { if !silent, watched != nil || !level { DispatchQueue.main.async { [weak self] in self?.changed?(level) } } }
 }

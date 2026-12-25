@@ -6,6 +6,27 @@ struct AudioEndpoint {
     let uid: String
     let name: String
 }
+/// Hears one Core Audio property until it is released. Main thread only; Core Audio calls on a thread of its own.
+/// It takes the C callback, because Swift bridges a closure to a new block each time and that one cannot be removed.
+final class AudioListener {
+    private static var handlers:[Int:()->Void]=[:], last=0
+    private static let heard:AudioObjectPropertyListenerProc={ _,_,_,token in
+        let token=Int(bitPattern:token)
+        DispatchQueue.main.async { AudioListener.handlers[token]?() }
+        return noErr
+    }
+    private let id:AudioObjectID, token:Int
+    private var address:AudioObjectPropertyAddress
+    init(_ id:AudioObjectID,_ address:AudioObjectPropertyAddress,_ changed:@escaping()->Void) {
+        Self.last += 1;self.id=id;self.address=address;token=Self.last
+        Self.handlers[token]=changed
+        AudioObjectAddPropertyListener(id,&self.address,Self.heard,UnsafeMutableRawPointer(bitPattern:token))
+    }
+    deinit {
+        AudioObjectRemovePropertyListener(id,&address,Self.heard,UnsafeMutableRawPointer(bitPattern:token))
+        Self.handlers[token]=nil
+    }
+}
 enum Audio {
     static let proxyUID = "Detent_Device"
     static let boxUID = "Detent_Box"

@@ -21,8 +21,20 @@ protocol AudioTransport {
     func setMute(_ id:AudioDeviceID,_ value:Bool) throws
     func defaultDevice(_ system:Bool) throws -> AudioDeviceID
     func setDefault(_ id:AudioDeviceID,_ system:Bool) throws
+    /// Calls back on the main queue when the default output or the device list changes and, with a `proxy`,
+    /// when its level or mute does; the argument is true for a new level. Replaces the previous watch.
+    func watch(_ proxy:AudioDeviceID?,_ changed:@escaping(_ level:Bool)->Void)
 }
-struct SystemAudio: AudioTransport {
+final class SystemAudio: AudioTransport {
+    private var listeners:[AudioListener]=[]
+    func watch(_ proxy:AudioDeviceID?,_ changed:@escaping(_ level:Bool)->Void) {
+        let system=AudioObjectID(kAudioObjectSystemObject), output=kAudioObjectPropertyScopeOutput
+        listeners=[AudioListener(system,Audio.address(kAudioHardwarePropertyDefaultOutputDevice)) { changed(false) },
+                   AudioListener(system,Audio.address(kAudioHardwarePropertyDevices)) { changed(false) }]
+        guard let proxy else { return }
+        for side:UInt32 in [1,2] { listeners.append(AudioListener(proxy,Audio.address(kAudioDevicePropertyVolumeScalar,output,side)) { changed(true) }) }
+        listeners.append(AudioListener(proxy,Audio.address(kAudioDevicePropertyMute,output)) { changed(false) })
+    }
     func devices()->[AudioEndpoint] { Audio.devices() }
     func box() throws->AudioObjectID {
         let result=try Audio.box()

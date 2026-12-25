@@ -232,7 +232,46 @@ import CoreAudio
             // So is the user leaving it.
             a.normal=3;t.time += 0.05;ib.tick();assert(!ib.enabled && !ib.wanted && updates>0)
         }
-        print("PASS: an idle bridge reports nothing and surveys the audio devices once a second; the proxy is noticed at once")
+        print("PASS: an idle bridge reports nothing and surveys the audio devices at most once a second; the proxy is noticed at once")
+        // Between events the loop sleeps until something is due, and the lease is still renewed well within its two seconds.
+        for (native,silent,least,most) in [(false,false,9,11),(true,false,20,26),(true,true,190,210)] {
+            let suite="local.Detent.SleepTests.\(UUID())",d=UserDefaults(suiteName:suite)!
+            defer { d.removePersistentDomain(forName:suite) }
+            let m=FakeMIDI(),a=FakeAudio(),t=Clock();a.silent=silent
+            let sb=try Bridge(midi:m,audio:a,settings:Settings(d),now:{t.time},startTimer:false)
+            if native { try sb.enable();RunLoop.main.run(until:Date().addingTimeInterval(0.02)) }
+            func rest(_ seconds:Double)->Int { let end=t.time+seconds;var wakes=0;while t.time<end { t.time += sb.idleTime;sb.tick();wakes += 1 };return wakes }
+            _ = rest(5)
+            a.configurations.removeAll();var last=t.time,longest=0.0,wakes=0
+            for _ in 0..<most where t.time-last<2 { let n=a.configurations.count;t.time += sb.idleTime;sb.tick();if a.configurations.count>n { longest=max(longest,t.time-last);last=t.time } }
+            assert(!native || (longest>0 && longest<0.6),"lease renewed after \(longest) s")
+            wakes=rest(10);assert(wakes>=least && wakes<=most && sb.connected && sb.enabled==native && a.gate==native,"\(wakes) wake-ups in ten seconds, native \(native)")
+            // Work in progress keeps it awake; a sleeping Mac does not wake it at all.
+            try sb.setVolume(-33);m.acknowledge=false;try sb.setVolume(-34);assert(sb.idleTime==0.05)
+            m.acknowledge=true;m.hardware(3,12,-340);sb.willSleep();assert(sb.idleTime>60)
+        }
+        // With the real timer: a change is acted on at once, although nothing is due for a while.
+        do {
+            let suite="local.Detent.TimerTests.\(UUID())",d=UserDefaults(suiteName:suite)!
+            defer { d.removePersistentDomain(forName:suite) }
+            let m=FakeMIDI(),a=FakeAudio(),tb=try Bridge(midi:m,audio:a,settings:Settings(d))
+            func wait(_ most:Double,_ done:()->Bool)->Double { let start=Date();while !done() && -start.timeIntervalSinceNow<most { RunLoop.main.run(until:Date().addingTimeInterval(0.002)) };return -start.timeIntervalSinceNow }
+            _ = wait(0.3) { false }
+            a.normal=2;a.announce(level:false);var took=wait(1) { tb.enabled };assert(took<0.2,"the proxy was noticed after \(took) s")
+            // Until the DAC's presets have been read there is something to do. Then start each time right after
+            // a renewal, when nothing is due for 0.4 s: only being told can be quicker than that.
+            func rest() { _ = wait(6) { !tb.readingPresets && !tb.hasPending };_ = wait(0.6) { false };let n=a.configurations.count;_ = wait(1) { a.configurations.count>n };assert(tb.idleTime>0.3,"still polling") }
+            rest()
+            try a.setVolume(2,VolumeRange().scalar(-25));took=wait(1) { m.state[3]?[12] == -250 };assert(took<0.2,"a volume key took \(took) s")
+            rest();a.mute=true;a.announce(level:false);took=wait(1) { m.state[3]?[15]==1 };assert(took<0.2,"mute took \(took) s")
+            rest()
+            // Unmuting shuts the gate until the DAC confirms; it must not then stay silent until the next renewal.
+            a.mute=false;a.announce(level:false);took=wait(1) { m.state[3]?[15]==0 && a.gate };assert(took<0.25,"silent for \(took) s after unmuting")
+            rest();m.hardware(3,13,1);took=wait(1) { a.normal==1 };assert(took<0.2,"the lock was noticed after \(took) s")
+            m.hardware(3,13,0);took=wait(3) { tb.enabled };assert(tb.enabled)
+            rest();a.normal=3;a.announce(level:false);took=wait(1) { !tb.enabled };assert(took<0.2,"leaving the proxy took \(took) s")
+        }
+        print("PASS: the loop sleeps between events, renews the lease on time, keeps asking a proxy that announces nothing, and acts on changes at once")
         // Sync now sees a preset that was stored on the DAC itself, so saving over it asks first.
         do {
             let m=FakeMIDI(),t=Clock(),suite="local.Detent.ResyncTests.\(UUID())",d=UserDefaults(suiteName:suite)!

@@ -29,7 +29,14 @@ final class Bridge {
         return wanted ? L("正在恢復原生控制…", "Restoring native control…") : L("直接控制 DAC · 原生控制未啟用", "Direct DAC control · Native control off")
     }
     var onUpdate: (() -> Void)?
-    private(set) var enabled = false
+    private(set) var enabled = false {
+        didSet {
+            // Renewing the lease on time keeps the sound on, so macOS must not put the app's timer to rest meanwhile.
+            if enabled, activity == nil { activity=ProcessInfo.processInfo.beginActivity(options:.userInitiatedAllowingIdleSystemSleep,reason:"Native volume control") }
+            else if !enabled, let running=activity { ProcessInfo.processInfo.endActivity(running); activity=nil }
+        }
+    }
+    private var activity: NSObjectProtocol?
     private(set) var wanted: Bool
     private(set) var values: [Int:[Int:Int]] = [:]
     private(set) var proxy: AudioEndpoint?
@@ -52,6 +59,16 @@ final class Bridge {
     private var resumeRouteUID: String?
     private var sleeping = false
     private var timer: Timer?
+    private var lastTick: TimeInterval = -1e9
+    /// The proxy has been heard announcing a new level, so nobody has to keep asking it.
+    private var announces = false
+    /// What the interface shows. A routine reply from the DAC changes none of it.
+    private struct Picture: Equatable {
+        let channel:Int, connected:Bool, enabled:Bool, wanted:Bool, reading:Bool, waiting:Int
+        let range:VolumeRange, values:[Int:[Int:Int]], asked:[Int:Int?], names:[Int:String], empty:Set<Int>
+        let write:PresetWrite?, status:String, failure:String?, route:String
+    }
+    private var shown: Picture?
     private var pending: [Int:(value:Int,sent:TimeInterval)] = [:]
     private var presetQueue: [Int] = []
     private var lastPresetRequest: TimeInterval = -1e9
@@ -62,7 +79,7 @@ final class Bridge {
     private var pausedForLock = false
     /// Volume (index 12) and mute (15) as last requested here, until the DAC reports them or half a second passes.
     private var asked: [Int:(value:Int,at:TimeInterval)] = [:]
-    /// The default output last seen that is not the proxy; looked up again every second.
+    /// The default output last seen that is not the proxy; looked up again at every device check.
     private var otherRoute: AudioDeviceID?
     private func current(_ index:Int) -> Int? {
         if let a=asked[index], now()-a.at<0.5 { return a.value }
@@ -94,13 +111,55 @@ final class Bridge {
         wanted=settings.autoRestore && settings.wanted
         midi.onMessage = { [weak self] in self?.receive($0) }
         midi.onTopology = { [weak self] in self?.topologyChanged() }
+        listen(to:nil)
         reconnect()
         if startTimer {
-            let t=Timer(timeInterval:0.05,repeats:true) { [weak self] _ in self?.tick() }
-            RunLoop.main.add(t,forMode:.common); timer=t
+            let t=Timer(timeInterval:1,repeats:true) { [weak self] t in t.fireDate = .distantFuture; self?.tick(); self?.sleepUntilDue() }
+            RunLoop.main.add(t,forMode:.common); timer=t; hurry()
         }
     }
-    deinit { timer?.invalidate() }
+    private func listen(to proxy:AudioDeviceID?) {
+        announces=false
+        audio.watch(proxy) { [weak self] level in
+            guard let self else { return }
+            if level, !self.announces { self.announces=true; bridgeLog.notice("the proxy announces its level; polling stops") }
+            if !level { self.lastTopologyCheck = -1e9 }
+            self.hurry()
+        }
+    }
+    /// Tells the interface when something it shows has changed, and lets the loop act on it.
+    private func publish() {
+        let picture=Picture(channel:channel,connected:connected,enabled:enabled,wanted:wanted,reading:readingPresets,waiting:pending.count,
+            range:range,values:values,asked:[12:current(12),15:current(15)],names:presetNames,empty:emptyPresets,
+            write:presetWrite,status:status,failure:failureMessage,route:routeName)
+        guard picture != shown else { return }
+        shown=picture; onUpdate?(); hurry()
+    }
+    /// Something happened: look now, though never more than twenty times a second.
+    private func hurry() {
+        guard let timer else { return }
+        let next=Date(timeIntervalSinceNow:max(0,0.05-(now()-lastTick)))
+        if next<timer.fireDate { timer.tolerance=0; timer.fireDate=next }
+    }
+    /// Seconds until something is due although nothing happens. Changes do not wait for it, they call `hurry`.
+    var idleTime: TimeInterval {
+        if sleeping { return 3600 }
+        let verifying: Bool; if case .verifying? = presetWrite { verifying=true } else { verifying=false }
+        if !pending.isEmpty || !presetQueue.isEmpty || !asked.isEmpty || holdGate || verifying || (enabled && !announces) { return 0.05 }
+        // Asking the DAC and checking the devices wait for these, so that one wake-up does it all.
+        var due=enabled ? lastLease+0.4 : connected ? lastPoll+1 : lastConnect+3
+        if readingPresets { due=min(due,lastPresetRequest+0.5) }
+        if !enabled && wanted && synchronized { due=min(due,lastActivationAttempt+2) }
+        return max(0.05,due-now()+0.005)
+    }
+    private func sleepUntilDue() {
+        guard let timer else { return }
+        let rest=idleTime, next=Date(timeIntervalSinceNow:rest)
+        guard next<timer.fireDate else { return }
+        // A little slack lets the wake-up share one with other work; the lease gets hardly any.
+        timer.tolerance=enabled ? 0.02 : rest*0.1; timer.fireDate=next
+    }
+    deinit { timer?.invalidate(); if let activity { ProcessInfo.processInfo.endActivity(activity) } }
     private func uid(_ id:AudioDeviceID) -> String? { audio.devices().first { $0.id == id }?.uid }
     private func currentRoute() -> String? { (try? audio.defaultDevice(false)).flatMap(uid) }
     private func setWanted(_ value:Bool) { wanted=value; settings.wanted=value }
@@ -108,13 +167,13 @@ final class Bridge {
         lastConnect=now()
         do { try midi.connect(); status=L("已找到 ADI-2，等待硬體回報…", "ADI-2 found. Waiting for device state…") }
         catch { status=wanted ? L("等待 ADI-2 USB 重連…", "Waiting for ADI-2 USB connection…") : String(describing:error) }
-        onUpdate?()
+        publish()
     }
     func topologyChanged() {
         if !midi.topologyIsCurrent() { suspend(L("USB 連線變更，等待重新連線…", "USB connection changed. Reconnecting…")) }
     }
     func willSleep() { sleeping=true; suspend(L("休眠中；喚醒後重新同步", "Sleeping · Will sync after wake")) }
-    func didWake() { sleeping=false; lastConnect = -1e9; status=L("已喚醒，等待 ADI-2…", "Awake · Waiting for ADI-2…"); onUpdate?() }
+    func didWake() { sleeping=false; lastConnect = -1e9; status=L("已喚醒，等待 ADI-2…", "Awake · Waiting for ADI-2…"); publish(); hurry() }
     private func suspend(_ message:String) {
         bridgeLog.notice("suspend: \(message, privacy: .public) route kept on proxy=\(self.proxy != nil)")
         if enabled || resumeRouteUID == nil { resumeRouteUID=currentRoute() }
@@ -122,7 +181,7 @@ final class Bridge {
         enabled=false; lastActivationAttempt = -1e9; pending.removeAll(); asked.removeAll(); values.removeAll(); presetQueue.removeAll()
         loadedPresetNames=false; presetNames.removeAll(); emptyPresets.removeAll()
         midi.disconnect(); lastSeen = -1e9; lastConnect = -1e9; box=0; proxy=nil
-        status=message; onUpdate?()
+        status=message; publish()
     }
     func select(channel:Int) {
         guard [3,6,9].contains(channel), channel != self.channel else { return }
@@ -131,7 +190,7 @@ final class Bridge {
         if resume && synchronized { do { try activate() } catch { fail(error) } }
         else if resume && locked { pauseForLock() }
         else { status=L("控制目標：\(channelName)", "Control target: \(channelName)") }
-        onUpdate?()
+        publish()
     }
     func enable() throws {
         failureMessage=nil;setWanted(true)
@@ -161,6 +220,9 @@ final class Bridge {
         if priorOutputUID == nil { priorOutputUID=targets[0].uid }
         if priorSystemUID == nil { priorSystemUID=targets[0].uid }
         lastScalar=range.scalar(min(db,range.maximum)); lastMute=hardwareMuted
+        // The gate is shut and the DAC sets the gain, so a level that is off for an instant is never heard.
+        // It makes the proxy announce a change; until that arrives, the loop keeps asking for the level.
+        listen(to:p.id); try writeProxy(p.id,lastScalar>0.5 ? lastScalar-0.01 : lastScalar+0.01)
         try writeProxy(p.id,lastScalar); try audio.setMute(p.id,lastMute)
         enabled=true
         do {
@@ -170,7 +232,7 @@ final class Bridge {
             else { try audio.configure(box,"bridgeReady=1"); lastLease=now() }
             status=L("原生控制已啟用 · \(channelName)", "Native control enabled · \(channelName)")
         } catch { stop(restore:true); throw error }
-        onUpdate?()
+        publish()
     }
     private func stop(restore:Bool) {
         if box != 0 { try? audio.configure(box,"bridgeReady=0") }
@@ -201,7 +263,7 @@ final class Bridge {
                 for system in [false,true] where (try? audio.defaultDevice(system)) == p.id { try? audio.setDefault(dac.id,system) }
             }
             status=L("無法啟用原生控制，已改由實體 DAC 播放：\(error)", "Couldn't enable native control; playing through the physical DAC: \(error)")
-            onUpdate?()
+            publish()
         }
     }
     /// Keeps audio playing when the DAC locks the controlled volume: the proxy would otherwise stay
@@ -214,11 +276,11 @@ final class Bridge {
         }
         pausedForLock=true; resumeRouteUID=Audio.proxyUID
         status=L("此輸出音量已在 DAC 上鎖定 · 已改由實體 DAC 播放，解鎖後自動恢復", "This output's volume is locked on the DAC · Playing through the physical DAC; resumes when unlocked")
-        onUpdate?()
+        publish()
     }
-    func disable() { pausedForLock=false; failureMessage=nil;setWanted(false); stop(restore:true); resumeRouteUID=nil; status=L("原生控制已停用", "Native control off"); onUpdate?() }
+    func disable() { pausedForLock=false; failureMessage=nil;setWanted(false); stop(restore:true); resumeRouteUID=nil; status=L("原生控制已停用", "Native control off"); publish() }
     func shutdown() { timer?.invalidate(); stop(restore:true); midi.disconnect() }
-    func rebindDevice() { disable(); settings.deviceUID=nil; status=L("已解除裝置綁定，下次啟用會綁定目前 DAC", "Device pairing cleared. The next activation will pair the connected DAC."); onUpdate?() }
+    func rebindDevice() { disable(); settings.deviceUID=nil; status=L("已解除裝置綁定，下次啟用會綁定目前 DAC", "Device pairing cleared. The next activation will pair the connected DAC."); publish() }
     func setRange(_ newRange:VolumeRange) throws {
         let newRange=newRange.snapped
         guard newRange.valid else { throw BridgeError.message(L("音量範圍無效", "Invalid volume range")) }
@@ -233,14 +295,14 @@ final class Bridge {
                 try writeProxy(p.id,lastScalar)
                 try settings.setRange(newRange,channel:channel)
                 if db > newRange.maximum { holdGate=true; try send([RMEParameter(channel:channel,index:12,value:Int((newRange.maximum*10).rounded()))]) }
-                lastLease = -1e9
+                lastLease = -1e9; hurry()
             } else { try settings.setRange(newRange,channel:channel) }
         } catch {
             try? settings.setRange(previous,channel:channel)
             fail(error)
             throw error
         }
-        onUpdate?()
+        publish()
     }
     func setVolume(_ value:Double) throws {
         guard synchronized, value.isFinite else { throw BridgeError.message(L("DAC 尚未同步或音量無效", "DAC is not synchronized, or volume is invalid")) }
@@ -254,12 +316,14 @@ final class Bridge {
         if enabled, let p=proxy, v >= range.minimum { try writeProxy(p.id,range.scalar(v)) }
         else { try send([RMEParameter(channel:channel,index:12,value:tenths)]) }
         if values[channel]?[12] != tenths { asked[12]=(tenths,now()) } else { asked[12]=nil }
+        hurry()
     }
     func setMuted(_ value:Bool) throws {
         guard synchronized else { throw BridgeError.message(L("DAC 尚未同步", "DAC is not synchronized")) }
         if enabled, let p=proxy { try audio.setMute(p.id,value) }
         else { try send([RMEParameter(channel:channel,index:15,value:value ? 1 : 0)]) }
         if hardwareMuted != value { asked[15]=(value ? 1 : 0,now()) } else { asked[15]=nil }
+        hurry()
     }
     func requestSettings() throws { try midi.send(RMEProtocol.request) }
     /// Reads everything again: the settings, and the presets, which can be stored or renamed on the DAC itself.
@@ -267,7 +331,7 @@ final class Bridge {
         guard connected else { lastConnect=now(); try midi.connect(); return }
         try requestSettings()
         if case .verifying? = presetWrite { return }
-        presetQueue=Array(1...20)
+        presetQueue=Array(1...20); hurry()
     }
     /// A reply still on its way would be taken for the read-back of a save.
     var readingPresets: Bool { !presetQueue.isEmpty || now()-lastPresetRequest<0.5 }
@@ -277,6 +341,7 @@ final class Bridge {
         guard connected else { throw BridgeError.message(L("DAC 尚未連接", "DAC is not connected")) }
         let bytes=try RMEProtocol.message(parameters)
         for item in parameters { let p=RMEProtocol.normalized(item); pending[p.channel*32+p.index]=(p.value,now()) }
+        hurry()
         do { try midi.send(bytes); try midi.send(RMEProtocol.request) }
         catch { for p in parameters { pending.removeValue(forKey:p.channel*32+p.index) }; throw error }
     }
@@ -314,14 +379,14 @@ final class Bridge {
             }
         }
         if !enabled && synchronized && !wanted && failureMessage == nil { status=L("已連接 · \(channelName)", "Connected · \(channelName)") }
-        onUpdate?()
+        publish()
     }
-    private func fail(_ error:Error) { failureMessage=String(describing:error);setWanted(false); stop(restore:true); status=String(describing:error); onUpdate?() }
-    /// Runs twenty times a second, so it reports only what changed; what the DAC sends is reported by `receive`.
+    private func fail(_ error:Error) { failureMessage=String(describing:error);setWanted(false); stop(restore:true); status=String(describing:error); publish() }
+    /// One round: do what is due. Runs when something changed or fell due, see `idleTime`.
     func tick() {
-        let before=(status,routeName,presetWrite)
-        advance()
-        if before != (status,routeName,presetWrite) { onUpdate?() }
+        lastTick=now()
+        asked=asked.filter { now()-$0.value.at<0.5 }
+        advance(); publish()
     }
     /// True as soon as the proxy is the default output. Any other output costs one property read per call,
     /// because naming a device means asking Core Audio about all of them.
@@ -332,16 +397,16 @@ final class Bridge {
     }
     private func advance() {
         guard !sleeping else { return }
-        if now()-lastTopologyCheck > 1 {
+        if now()-lastTopologyCheck > (enabled ? 1 : 5) {
             lastTopologyCheck=now(); otherRoute=nil
+            let devices=audio.devices()
             if let id=try? audio.defaultDevice(false) {
-                let device=audio.devices().first(where:{$0.id==id})
+                let device=devices.first(where:{$0.id==id})
                 routeName=device?.name ?? L("未知輸出", "Unknown output")
                 if let device, device.uid != Audio.proxyUID { otherRoute=id }
             }
             if enabled {
                 do { try audio.checkPlayback(box) } catch { fail(error);return }
-                let devices=audio.devices()
                 if !midi.topologyIsCurrent() || !devices.contains(where:{$0.uid == settings.deviceUID}) || !devices.contains(where:{$0.id == proxy?.id}) {
                     suspend(L("裝置暫時離線，等待重新連線…", "Device temporarily offline. Reconnecting…"))
                 }
@@ -377,18 +442,18 @@ final class Bridge {
             if !wanted && now()-lastActivationAttempt >= 2 && proxyIsRoute() { adoptProxySelection(); return }
             if wanted && synchronized {
                 if let resume=resumeRouteUID, let current=currentRoute(), current != resume && current != Audio.proxyUID && current != settings.deviceUID {
-                    setWanted(false); stop(restore:true); status=L("偵測到其他音訊輸出，已取消自動恢復", "Another audio output was selected. Automatic restoration cancelled."); onUpdate?(); return
+                    setWanted(false); stop(restore:true); status=L("偵測到其他音訊輸出，已取消自動恢復", "Another audio output was selected. Automatic restoration cancelled."); publish(); return
                 }
                 if now()-lastActivationAttempt < 2 { return }
                 lastActivationAttempt=now()
-                do { try activate() } catch { status=String(describing:error); onUpdate?() }
+                do { try activate() } catch { status=String(describing:error); publish() }
             }
             return
         }
         if locked { pauseForLock(); return }
         guard synchronized, let p=proxy else { suspend(L("音量鎖定或狀態未同步，等待恢復…", "Volume locked or not synchronized. Waiting…")); return }
         do {
-            guard try audio.defaultDevice(false)==p.id else { disable(); status=L("已切換至其他音訊輸出", "Switched to another audio output"); onUpdate?(); return }
+            guard try audio.defaultDevice(false)==p.id else { disable(); status=L("已切換至其他音訊輸出", "Switched to another audio output"); publish(); return }
             let l=try audio.volume(p.id,1), r=try audio.volume(p.id,2), m=try audio.muted(p.id)
             guard l.isFinite && r.isFinite else { throw BridgeError.message(L("系統音量數值無效", "Invalid system volume value")) }
             // The louder channel is the main level; the other side only carries the user's balance.
@@ -448,7 +513,7 @@ extension Bridge {
         presetWrite = .verifying(number);presetWriteStarted=now()
         bridgeLog.notice("saving EQ preset \(number, privacy: .public)")
         // Give the device a moment to store, then ask for the preset and its name.
-        presetQueue.removeAll { $0 == number };presetQueue.insert(number,at:0);lastPresetRequest=now()+0.35
+        presetQueue.removeAll { $0 == number };presetQueue.insert(number,at:0);lastPresetRequest=now()+0.35;hurry()
     }
     /// Outputs whose EQ Preset Select points at `number`. Measured on an ADI-2 DAC: replacing such a preset
     /// resets band types and gains of that output's live EQ, and switching it to Manual first loads Manual's
