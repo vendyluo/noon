@@ -127,8 +127,8 @@ extension Bridge {
 /// Starting points for people who do not want to draw a curve: twenty for kinds of music and moods, twelve basic adjustments.
 /// They are this app's own designs, based on instrument ranges and common mixing practice, not curves published by RME.
 /// Each sets the five parametric bands only; Bass/Treble and the Loudness function are left as they are.
-/// The sum of the bands stays within +6 dB. The music curves differ from each other by at least 2 dB somewhere and are about
-/// equally loud (within 1 dB), so switching between them compares the sound and not the volume.
+/// The sum of the bands stays within +6 dB. The music curves differ from each other by at least 2 dB somewhere and 1.2 dB
+/// on average, and are about equally loud (within 1 dB), so switching between them compares the sound and not the volume.
 struct EQTemplate:Equatable {
     /// `presetName` is the ASCII name offered when the curve is saved in the DAC.
     let name:String, presetName:String, note:String
@@ -142,18 +142,18 @@ struct EQTemplate:Equatable {
     static var music:[(title:String,templates:[EQTemplate])] { [
         (L("人聲", "Voices"),[
             EQTemplate(L("燭光女聲", "Candlelight voice"),"Candlelight",L("貼耳的氣音與空氣感：抒情、Bossa Nova", "Close, breathy and airy: ballads, bossa nova"),
-                       [ls(90,1),p(220,2.5,0.8),p(900,-1,0.8),p(4000,-1,0.9),hs(11000,4)]),
+                       [ls(100,-1.5),p(160,2.5,0.9),p(1000,-3,0.7),p(3500,1.5,1.2),hs(10000,3.5)]),
             EQTemplate(L("磁性男聲", "Velvet baritone"),"Velvet Voice",L("胸腔厚度、咬字清楚、齒音收斂：男歌手、老情歌", "Chest warmth, clear words, soft sibilance: male singers"),
                        [p(120,3.5,0.9),p(400,-2,1),p(2000,2,1),p(6000,-3,1.2),hs(11000,-1)]),
             EQTemplate(L("華語流行", "Mandopop"),"Mandopop",L("歌聲站到最前面，鼓點俐落：華語、K-pop", "Voice up front, tight beat: Mandopop, K-pop"),
-                       [p(70,2.5,1),p(350,-3,0.8),p(2000,2.5,0.9),p(5500,-1,1.2),hs(11000,2)]),
+                       [p(80,3,1.1),p(400,-3.5,0.8),p(2000,3.5,1),p(5500,-2,1.2),hs(9000,2.5)]),
             EQTemplate(L("合唱聖詠", "Choir"),"Choir",L("低頻退後，留出高處的空間：合唱、葛利果聖歌", "Light bass, open space above: choirs, chant"),
                        [ls(120,-2.5),p(450,1,0.8),p(2800,-2.5,0.8),p(6000,0.5,0.8),hs(10000,3.5)])]),
         (L("原音樂器", "Acoustic"),[
             EQTemplate(L("深夜爵士", "Midnight jazz"),"Late Jazz",L("低音提琴溫厚，銅管不刺耳：慢板爵士、薩克斯風", "Deep bass, brass without bite: slow jazz, saxophone"),
                        [ls(90,4.5),p(300,-0.5,0.8),p(1000,1,0.9),p(3200,-3.5,0.8),hs(9000,-1.5)]),
             EQTemplate(L("爵士俱樂部", "Jazz club"),"Jazz Club",L("貝斯有彈性，銅鈸清脆：三重奏、現場錄音", "Springy bass, crisp cymbals: trios, live recordings"),
-                       [p(75,3,0.9),p(350,-2,1),p(1000,1.5,0.9),p(2500,-1.5,1.2),hs(8000,2.5)]),
+                       [p(110,4,1.1),p(450,-3,1),p(1000,2.5,1.2),p(2800,-2.5,0.8),hs(8000,3.5)]),
             EQTemplate(L("木吉他民謠", "Acoustic folk"),"Folk Strings",L("撥弦清楚，低頻不轟：木吉他、民謠、烏克麗麗", "Clear picking, no boom: acoustic guitar, folk"),
                        [ls(110,-3),p(280,1.5,1),p(800,-1.5,0.8),p(2800,2,0.9),hs(8000,1.5)]),
             EQTemplate(L("鋼琴獨奏", "Solo piano"),"Grand Piano",L("低音有根，觸鍵清楚，中低頻不糊：鋼琴", "Grounded bass, clear touch, no blur: piano"),
@@ -182,9 +182,9 @@ struct EQTemplate:Equatable {
             EQTemplate(L("Lo-fi 雨夜", "Lo-fi rain"),"Lo-Fi Rain",L("兩端收窄，像舊卡帶：Lo-fi、讀書、工作", "Narrow like an old cassette: lo-fi, study, work"),
                        [hp(60),p(200,3,0.7),p(800,2,0.8),p(3500,-2,0.8),lp(8000)]),
             EQTemplate(L("City Pop 夏夜", "City pop"),"City Pop",L("清爽有亮度，貝斯會跳：City Pop、80 年代、Funk", "Fresh and bright with a lively bass: city pop, 80s, funk"),
-                       [p(100,2.5,1),p(400,-3,0.7),p(1500,-1,1),p(5000,1,0.8),hs(9000,3)]),
+                       [ls(70,-1),p(110,4,1.1),p(450,-3.5,0.7),p(1500,-2,0.7),hs(5000,3)]),
             EQTemplate(L("環境漂浮", "Ambient drift"),"Ambient",L("中頻退遠，空間拉開：Ambient、冥想、睡前", "Distant mids, wide space: ambient, meditation, bedtime"),
-                       [ls(45,4),p(200,1,0.7),p(1800,-4,0.5),p(4000,-0.5,0.8),hs(9000,3.5)])]),
+                       [ls(80,4.5),p(300,-1,1),p(1500,-4,0.6),p(4000,-1.5,0.8),hs(9000,3.5)])]),
     ] }
     static var basic:[EQTemplate] { [
         EQTemplate(L("平直（RME 預設）", "Flat (RME defaults)"),"Flat",L("RME 出廠頻點，全部 0 dB", "RME factory frequencies, all 0 dB"),

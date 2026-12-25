@@ -49,8 +49,11 @@ import Foundation
             assert(abs(level(curves[i])) <= 1,"\(music[i].presetName) changes the volume by \(level(curves[i])) dB")
             for j in templates.indices where j>i {
                 let shift=level(curves[i])-level(curves[j])
-                let apart=hz.indices.filter { (35...14000).contains(hz[$0]) }.map { abs(curves[i][$0]-curves[j][$0]-shift) }.max()!
-                assert(apart >= 2,"\(music[i].presetName) and \(templates[j].presetName) differ by only \(apart) dB")
+                let apart=hz.indices.filter { (35...14000).contains(hz[$0]) }.map { abs(curves[i][$0]-curves[j][$0]-shift) }
+                assert(apart.max()! >= 2,"\(music[i].presetName) and \(templates[j].presetName) differ by only \(apart.max()!) dB")
+                // One narrow peak or the lowest octave alone is easy to miss, so two music curves also differ on average.
+                let average=sqrt(apart.reduce(0) { $0+$1*$1 }/Double(apart.count))
+                assert(j >= music.count || average >= 1.2,"\(music[i].presetName) and \(templates[j].presetName) differ by \(average) dB on average")
             }
         }
         print("PASS: the music curves are balanced in volume and audibly different from each other")
