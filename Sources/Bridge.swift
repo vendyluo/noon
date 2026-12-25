@@ -436,21 +436,7 @@ final class Bridge {
     }
     private func advance() {
         guard !sleeping else { return }
-        if now()-lastTopologyCheck > (enabled ? 1 : 5) {
-            lastTopologyCheck=now(); otherRoute=nil
-            let devices=audio.devices()
-            if let id=try? audio.defaultDevice(false) {
-                let device=devices.first(where:{$0.id==id})
-                routeName=device?.name ?? L("未知輸出", "Unknown output")
-                if let device, device.uid != Audio.proxyUID { otherRoute=id }
-            }
-            if enabled {
-                do { try audio.checkPlayback(box) } catch { fail(error);return }
-                if !midi.topologyIsCurrent() || !devices.contains(where:{$0.uid == settings.deviceUID}) || !devices.contains(where:{$0.id == proxy?.id}) {
-                    suspend(L("裝置暫時離線，等待重新連線…", "Device temporarily offline. Reconnecting…"))
-                }
-            }
-        }
+        if now()-lastTopologyCheck > (enabled ? 1 : 5), !checkDevices() { return }
         if let overdue=pending.values.first(where:{now()-$0.sent>2.5}) {
             _ = overdue
             fail(BridgeError.message(L("DAC 未確認設定，已停止自動控制；請重新同步後再試", "DAC did not confirm the settings. Control has stopped. Sync and try again.")))
@@ -465,37 +451,48 @@ final class Bridge {
             if now()-lastConnect > 3 { reconnect() }
             if !connected { return }
         }
-        if case .verifying(let n)? = presetWrite, now()-presetWriteStarted > 4 {
-            // Matching EQ data is what matters; a name the device reformatted is not a failed save.
-            if presetWriteDataMatched { presetWrite = .saved(n) }
-            else {
-                presetWrite = .failed(n,L("DAC 沒有回報存入的內容", "The DAC did not report the saved preset back"))
-                bridgeLog.error("preset \(n, privacy: .public) write not confirmed")
-            }
-        }
-        if !presetQueue.isEmpty && now()-lastPresetRequest>0.15 {
-            let next=presetQueue.removeFirst(); lastPresetRequest=now()
-            do { try midi.send(RMEProtocol.requestPreset(next)) } catch { status=String(describing:error) }
-        }
-        if !enabled {
-            // The proxy only plays while this app renews its lease. If the user picks it in Control
-            // Center or Sound settings while native control is off, treat that as asking for it.
-            if !wanted && now()-lastActivationAttempt >= 2 && proxyIsRoute() { adoptProxySelection(); return }
-            if wanted && synchronized {
-                if let resume=resumeRouteUID, let current=currentRoute(), current != resume && current != Audio.proxyUID && current != settings.deviceUID {
-                    setWanted(false)
-                    stop(restore:true)
-                    status=L("偵測到其他音訊輸出，已取消自動恢復", "Another audio output was selected. Automatic restoration cancelled.")
-                    publish()
-                    return
-                }
-                if now()-lastActivationAttempt < 2 { return }
-                lastActivationAttempt=now()
-                do { try activate() } catch { status=String(describing:error); publish() }
-            }
-            return
-        }
+        stepPresets()
+        if !enabled { resumeIfAsked(); return }
         if locked { pauseForLock(); return }
+        followProxy()
+    }
+    /// Looks at the outputs and devices again. False when control has failed and this round is over.
+    private func checkDevices() -> Bool {
+        lastTopologyCheck=now(); otherRoute=nil
+        let devices=audio.devices()
+        if let id=try? audio.defaultDevice(false) {
+            let device=devices.first(where:{$0.id==id})
+            routeName=device?.name ?? L("未知輸出", "Unknown output")
+            if let device, device.uid != Audio.proxyUID { otherRoute=id }
+        }
+        if enabled {
+            do { try audio.checkPlayback(box) } catch { fail(error);return false }
+            if !midi.topologyIsCurrent() || !devices.contains(where:{$0.uid == settings.deviceUID}) || !devices.contains(where:{$0.id == proxy?.id}) {
+                suspend(L("裝置暫時離線，等待重新連線…", "Device temporarily offline. Reconnecting…"))
+            }
+        }
+        return true
+    }
+    /// Native control is off: turn it on if the user asked for it, here or by choosing the proxy as output.
+    private func resumeIfAsked() {
+        // The proxy only plays while this app renews its lease. If the user picks it in Control
+        // Center or Sound settings while native control is off, treat that as asking for it.
+        if !wanted && now()-lastActivationAttempt >= 2 && proxyIsRoute() { adoptProxySelection(); return }
+        if wanted && synchronized {
+            if let resume=resumeRouteUID, let current=currentRoute(), current != resume && current != Audio.proxyUID && current != settings.deviceUID {
+                setWanted(false)
+                stop(restore:true)
+                status=L("偵測到其他音訊輸出，已取消自動恢復", "Another audio output was selected. Automatic restoration cancelled.")
+                publish()
+                return
+            }
+            if now()-lastActivationAttempt < 2 { return }
+            lastActivationAttempt=now()
+            do { try activate() } catch { status=String(describing:error); publish() }
+        }
+    }
+    /// Native control is on: send the DAC what the volume keys and sliders did to the proxy, and renew the lease.
+    private func followProxy() {
         guard synchronized, let p=proxy else { suspend(L("音量鎖定或狀態未同步，等待恢復…", "Volume locked or not synchronized. Waiting…")); return }
         do {
             guard try audio.defaultDevice(false)==p.id else { disable(); status=L("已切換至其他音訊輸出", "Switched to another audio output"); publish(); return }
@@ -567,6 +564,21 @@ extension Bridge {
     /// own stored EQ, so the only safe save target is a preset no output has selected.
     func outputsUsingPreset(_ number:Int)->[String] {
         [(3,"Line Out"),(6,"Phones"),(9,"IEM")].filter { values[$0.0+1]?[28] == number+1 }.map(\.1)
+    }
+    /// Gives up on a save the DAC does not confirm, and asks for the next preset in line.
+    fileprivate func stepPresets() {
+        if case .verifying(let n)? = presetWrite, now()-presetWriteStarted > 4 {
+            // Matching EQ data is what matters; a name the device reformatted is not a failed save.
+            if presetWriteDataMatched { presetWrite = .saved(n) }
+            else {
+                presetWrite = .failed(n,L("DAC 沒有回報存入的內容", "The DAC did not report the saved preset back"))
+                bridgeLog.error("preset \(n, privacy: .public) write not confirmed")
+            }
+        }
+        if !presetQueue.isEmpty && now()-lastPresetRequest>0.15 {
+            let next=presetQueue.removeFirst(); lastPresetRequest=now()
+            do { try midi.send(RMEProtocol.requestPreset(next)) } catch { status=String(describing:error) }
+        }
     }
     fileprivate func checkPresetWrite() {
         guard case .verifying(let n)? = presetWrite, reportingPreset == n || presetData[n] != nil, let data=presetData[n] else { return }
