@@ -59,7 +59,7 @@ enum Audio {
         var uid = Unmanaged.passUnretained(text).toOpaque(), result: AudioObjectID = 0
         var a = address(kAudioHardwarePropertyTranslateUIDToBox), size = UInt32(MemoryLayout<AudioObjectID>.size)
         try check(AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, UInt32(MemoryLayout<CFString>.size), &uid, &size, &result), "Find bridge box")
-        guard result != 0 else { throw BridgeError.message(L("尚未安裝 Detent 音訊驅動", "Detent audio driver is not installed")) }
+        guard result != 0 else { throw BridgeError.message(L("尚未安裝 Noon 音訊驅動", "Noon audio driver is not installed")) }
         return result
     }
     /// Driver protocol 4: one prefixed name write; the driver identifies the sender by pid and

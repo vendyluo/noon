@@ -85,7 +85,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         let value=(bridge.connected ? bridge.level : nil).map { String(format:"%.1f",$0) } ?? "—"
         // The menu bar redraws a status item whenever a property is set, even to the same value.
         if let b=item.button {
-            let title=settings.showDB ? " \(value)" : "", tip="Detent · \(Localization.translated(bridge.status))"
+            let title=settings.showDB ? " \(value)" : "", tip="Noon · \(Localization.translated(bridge.status))"
             if b.title != title { b.title=title }
             if b.appearsDisabled == bridge.connected { b.appearsDisabled = !bridge.connected }
             if b.toolTip != tip { b.toolTip=tip }

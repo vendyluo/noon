@@ -39,7 +39,7 @@ final class SystemAudio: AudioTransport {
     func box() throws->AudioObjectID {
         let result=try Audio.box()
         guard Audio.string(result,kAudioObjectPropertyFirmwareVersion)==Audio.driverProtocol else {
-            throw BridgeError.message(L("需要更新 Detent 音訊驅動：請執行新版 Install.command", "Update the Detent audio driver by running the new installer."))
+            throw BridgeError.message(L("需要更新 Noon 音訊驅動：請執行新版 Install.command", "Update the Noon audio driver by running the new installer."))
         }
         return result
     }

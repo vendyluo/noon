@@ -1,14 +1,14 @@
-<p align="center"><img src="Assets/Logo.svg" width="128" alt="Detent 圖示"></p>
+<p align="center"><img src="Assets/Logo.svg" width="128" alt="Noon 圖示"></p>
 
-# Detent
+# Noon
 
 讓 Mac 音量鍵與控制中心直接調整 **RME ADI-2 DAC 的硬體音量**。使用 Swift／AppKit 原生介面，提供音量旋鈕（拖曳、捲動或方向鍵，按住 ⌥ 以 0.1 dB 微調）、會顯示目前音量的選單列圖示、可直接拖曳頻段的五段 EQ、Bass／Treble、12 組 EQ 範本、DAC 預設的載入與存入（存入後會讀回確認），以及繁體中文／英文切換。外觀可跟隨系統或固定為淺色／深色；macOS 26 以上的側欄與工具列使用 Liquid Glass。
 
-本專案原名 ADI2 Native。安裝 0.6 會自動移除舊版驅動，並沿用原本的設定。
+本專案原名 Detent，0.6 之前名為 ADI2 Native。安裝時會自動移除舊名稱的 App 與 ADI2 Native 驅動，並沿用原本的設定。Repo、驅動檔名與內部識別碼仍使用 Detent。音訊裝置在啟用過一次原生音量後才會顯示為 Noon。
 
 [English / 完整技術說明](README.md)
 
-![Detent 主視窗與選單列面板](Assets/Screenshots/hero.jpg)
+![Noon 主視窗與選單列面板](Assets/Screenshots/hero.jpg)
 
 <p>
 <img src="Assets/Screenshots/eq.jpg" width="49%" alt="可拖曳頻段與套用範本的 EQ 編輯器">
@@ -17,7 +17,7 @@
 
 ## 目前狀態
 
-App **0.6.0**、HAL 驅動 **0.4.0**。目前沒有簽署並公證的 Detent 安裝檔，請依下方步驟自行編譯；尚未宣稱正式 1.0。（2026-09-26 公證過的 DMG 是改名前的 ADI2 Native 舊版。）八組自動測試通過；本版已在 macOS 27 上實際安裝使用，涵蓋音量、輸出切換、EQ 與 DAC 預設存取。長時間播放、拔插及睡眠喚醒仍需更多驗證。
+App **0.6.0**、HAL 驅動 **0.4.0**。目前沒有簽署並公證的 Noon 安裝檔，請依下方步驟自行編譯；尚未宣稱正式 1.0。（2026-09-26 公證過的 DMG 是改名前的 ADI2 Native 舊版。）八組自動測試通過；本版已在 macOS 27 上實際安裝使用，涵蓋音量、輸出切換、EQ 與 DAC 預設存取。長時間播放、拔插及睡眠喚醒仍需更多驗證。
 
 需要 Apple Silicon Mac、Xcode Command Line Tools，以及透過 USB 連接的一台 ADI-2 DAC。編譯目標為 macOS 13 以上，實機測試環境為 macOS 27；其他版本尚未完整驗證。Pro／2/4 Pro 不在支援範圍。
 
@@ -31,11 +31,11 @@ cd detent
 ./Install.command
 ```
 
-安裝前先結束 App。安裝驅動需要在 macOS 視窗完成管理員驗證，會短暫重新啟動音訊服務；App 會複製到 `/Applications/Detent.app` 並自動開啟。之後選擇控制目標並啟用原生音量即可。關閉視窗仍會在選單列執行；可在設定調整 Dock 顯示、登入啟動及語言。
+安裝前先結束 App。安裝驅動需要在 macOS 視窗完成管理員驗證，會短暫重新啟動音訊服務；App 會複製到 `/Applications/Noon.app` 並自動開啟。之後選擇控制目標並啟用原生音量即可。關閉視窗仍會在選單列執行；可在設定調整 Dock 顯示、登入啟動及語言。
 
-登入啟動會指向 `/Applications/Detent.app`。若之前從 `build/` 執行或移動過 App，請在設定把登入啟動關掉再打開。
+登入啟動會指向 `/Applications/Noon.app`。若之前從 `build/` 執行或移動過 App，請在設定把登入啟動關掉再打開。
 
-解除安裝：結束 App 後執行 `./Uninstall.command`，移除驅動與 `/Applications/Detent.app`，但保留專案檔案。
+解除安裝：結束 App 後執行 `./Uninstall.command`，移除驅動與 `/Applications/Noon.app`，但保留專案檔案。
 
 ## 使用限制
 

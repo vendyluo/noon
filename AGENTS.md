@@ -1,6 +1,6 @@
-# Detent
+# Noon
 
-Detent is a released Swift/AppKit menu bar app plus a C++ Core Audio HAL driver. It controls exactly one USB RME ADI-2 DAC, not an ADI-2 Pro. The proxy forwards stereo PCM; the DAC applies gain. Selecting Line Out, Phones or IEM selects which volume to control, not a physical audio route.
+Noon (named Detent until December 2026; bundle, driver, device and log identifiers keep that name) is a released Swift/AppKit menu bar app plus a C++ Core Audio HAL driver. It controls exactly one USB RME ADI-2 DAC, not an ADI-2 Pro. The proxy forwards stereo PCM; the DAC applies gain. Selecting Line Out, Phones or IEM selects which volume to control, not a physical audio route.
 
 ## Build and test without touching the desk DAC
 
@@ -17,4 +17,4 @@ Detent is a released Swift/AppKit menu bar app plus a C++ Core Audio HAL driver.
 ## What is yours, and what waits for the user
 
 - Decide internal implementation and hardware-free tests. Ask before changing what a person sees or hears: controls, bilingual copy, defaults, gain limits, lease/fallback policy, supported hardware or preset behavior. Settings keys and migration from ADI2 Native, device/bundle identities, the app/driver configuration protocol (currently 4), hardware wire semantics, vendor pins and app/driver versions are compatibility decisions for the owner. Use short English imperative commit subjects as in the history; reply to the user in Traditional Chinese.
-- **The owner releases.** Never bump versions, tag, publish, run `Scripts/release.sh`, sign with Developer ID or notarize. Never run `Install.command`, `Uninstall.command`, `Scripts/install-driver.sh` or `Scripts/uninstall-driver.sh` as tests: they alter `/Applications/Detent.app` or the system HAL installation and restart `coreaudiod`. Do not replace the app or driver the owner is running.
+- **The owner releases.** Never bump versions, tag, publish, run `Scripts/release.sh`, sign with Developer ID or notarize. Never run `Install.command`, `Uninstall.command`, `Scripts/install-driver.sh` or `Scripts/uninstall-driver.sh` as tests: they alter `/Applications/Noon.app` or the system HAL installation and restart `coreaudiod`. Do not replace the app or driver the owner is running.

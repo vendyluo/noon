@@ -7,14 +7,14 @@ cd "$(dirname "$0")/.."
 ./Scripts/build.sh
 stage="$(mktemp -d "${TMPDIR:-/tmp}/detent-release.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/Detent/build" "$stage/Detent/Scripts" build/release
-for bundle in 'Detent.app' Detent.driver; do
- ditto "build/$bundle" "$stage/Detent/build/$bundle"
+mkdir -p "$stage/Noon/build" "$stage/Noon/Scripts" build/release
+for bundle in Noon.app Detent.driver; do
+ ditto "build/$bundle" "$stage/Noon/build/$bundle"
 done
-cp Install.command Uninstall.command README.zh-TW.md LICENSE THIRD_PARTY_NOTICES.md "$stage/Detent/"
-cp Scripts/install-driver.sh Scripts/uninstall-driver.sh "$stage/Detent/Scripts/"
-dmg="$PWD/build/release/Detent.dmg"
-hdiutil create -ov -format UDZO -volname 'Detent' -srcfolder "$stage" "$dmg"
+cp Install.command Uninstall.command README.zh-TW.md LICENSE THIRD_PARTY_NOTICES.md "$stage/Noon/"
+cp Scripts/install-driver.sh Scripts/uninstall-driver.sh "$stage/Noon/Scripts/"
+dmg="$PWD/build/release/Noon.dmg"
+hdiutil create -ov -format UDZO -volname 'Noon' -srcfolder "$stage" "$dmg"
 codesign --force --timestamp --sign "$ADI2_SIGN_IDENTITY" "$dmg"
 codesign --verify --strict "$dmg"
 if [[ -z "${ADI2_NOTARY_PROFILE:-}" ]]; then

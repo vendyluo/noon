@@ -20,4 +20,4 @@ done
 /usr/sbin/chown -R root:wheel "$dst"
 /bin/chmod -R go-w "$dst"
 /usr/bin/killall coreaudiod || true
-echo 'Detent 音訊驅動已安裝。 / Detent audio driver installed.'
+echo 'Noon 音訊驅動已安裝。 / Noon audio driver installed.'
