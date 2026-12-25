@@ -39,8 +39,8 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate,NSToolbarDelegat
     func stack(_ views:[NSView],spacing:CGFloat=12)->NSStackView {
         let s=NSStackView(views:views);s.orientation = .vertical;s.alignment = .leading;s.spacing=spacing;return s
     }
-    func text(_ value:String,size:CGFloat=13,secondary:Bool=false)->NSTextField {
-        let t=NSTextField(wrappingLabelWithString:value);t.font = .systemFont(ofSize:size);t.textColor=secondary ? .secondaryLabelColor : .labelColor;t.isSelectable=false
+    func text(_ value:String)->NSTextField {
+        let t=NSTextField(wrappingLabelWithString:value);t.font = .systemFont(ofSize:13);t.textColor = .labelColor;t.isSelectable=false
         t.setContentCompressionResistancePriority(.defaultLow,for:.horizontal);return t
     }
     func row(_ views:[NSView],spacing:CGFloat=12)->NSStackView { let s=NSStackView(views:views);s.spacing=spacing;s.alignment = .centerY;return s }
@@ -56,7 +56,12 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate,NSToolbarDelegat
         }
         if let title { add(Theme.label(title,13,.semibold),inset:Theme.inset,after:8) }
         if !rows.isEmpty { add(box,inset:0,after:8) }
-        for n in notes { add(n,inset:Theme.inset,after:4) }
+        for n in notes {
+            n.translatesAutoresizingMaskIntoConstraints=false;all.addSubview(n)
+            let full=n.widthAnchor.constraint(equalToConstant:Prose.measure);full.priority=NSLayoutConstraint.Priority(480)
+            NSLayoutConstraint.activate([n.topAnchor.constraint(equalTo:above,constant:gap),n.leadingAnchor.constraint(equalTo:all.leadingAnchor,constant:Theme.inset),n.trailingAnchor.constraint(lessThanOrEqualTo:all.trailingAnchor,constant:-Theme.inset),n.widthAnchor.constraint(lessThanOrEqualToConstant:Prose.measure),full])
+            above=n.bottomAnchor;gap=8
+        }
         above.constraint(equalTo:all.bottomAnchor).isActive=true
         return all
     }
@@ -92,7 +97,7 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate,NSToolbarDelegat
         let navScroll=NSScrollView();navScroll.drawsBackground=false;navScroll.documentView=navigation;navScroll.hasVerticalScroller=false
         navigation.addTableColumn(NSTableColumn(identifier:NSUserInterfaceItemIdentifier("section")));navigation.headerView=nil;navigation.style = .sourceList;navigation.rowSizeStyle = .custom;navigation.rowHeight=32;navigation.backgroundColor = .clear;navigation.dataSource=self;navigation.delegate=self;navigation.allowsEmptySelection=false;navigation.setAccessibilityLabel(L("功能分類", "Navigation"))
         // Live device summary, visible from every page.
-        sideTarget.font = .systemFont(ofSize:12,weight:.semibold);sideReading.font=Theme.rounded(12,.medium);sideReading.alignment = .right
+        sideTarget.font = .systemFont(ofSize:13,weight:.semibold);sideReading.font=Theme.rounded(13,.medium);sideReading.alignment = .right
         sideTarget.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         connectionDetail.font = .systemFont(ofSize:11);connectionDetail.textColor = .secondaryLabelColor;connectionDetail.isSelectable=false;connectionDetail.maximumNumberOfLines=2;connectionDetail.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         let reading=row([sideTarget,spacer(),sideReading],spacing:6), footer=stack([reading,status,connectionDetail],spacing:4)
@@ -140,7 +145,7 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate,NSToolbarDelegat
         let target=row([targetTitle,targetDetail],spacing:6);target.alignment = .firstBaseline
         rangeCaption.font = .systemFont(ofSize:11);rangeCaption.textColor = .secondaryLabelColor
         let hero=stack([dial,target,actions,rangeCaption],spacing:14);hero.alignment = .centerX;hero.setCustomSpacing(6,after:dial);hero.setCustomSpacing(10,after:actions)
-        let nativeWords=stack([Theme.label(L("Mac 原生控制", "Native Mac control"),13,.medium),text(L("啟用後，可用鍵盤音量鍵與控制中心調整。關閉此視窗後，選單列仍會繼續控制音量。", "Use volume keys and Control Center when enabled. Menu bar control continues after you close this window."),size:11,secondary:true)],spacing:3)
+        let nativeWords=stack([Theme.label(L("Mac 原生控制", "Native Mac control"),13,.medium),Prose(L("啟用後，可用鍵盤音量鍵與控制中心調整。關閉此視窗後，選單列仍會繼續控制音量。", "Use volume keys and Control Center when enabled. Menu bar control continues after you close this window."))],spacing:3)
         let native=section(nil,[describedRow(nativeWords,[toggle])])
         // Everything for daily listening fits without scrolling, so a scroll over the dial can only mean the level.
         let volumePage=scrollPage([hero,native],maxWidth:640)
@@ -170,14 +175,14 @@ extension AppDelegate:NSTableViewDataSource,NSTableViewDelegate,NSToolbarDelegat
             settingRow(L("滑桿下限", "Slider minimum"),decibels(floor)),
             settingRow(L("音量上限", "Volume ceiling"),decibels(ceiling)),
             row([rangeFeedback,spacer(),button(L("套用範圍", "Apply range"),#selector(applyRange))])
-        ],notes:[text(L("各輸出分別記憶。上限僅在原生控制啟用時由軟體校正；硬體旋鈕可能短暫超過上限。", "Saved per output. The ceiling is enforced by software while native control is on; the hardware knob may briefly exceed it."),size:11,secondary:true),
-            text(L("控制目標只決定調整哪一組音量，不會切換 DAC 的實體插孔。", "The control target chooses which level to adjust. It does not switch the DAC’s physical output."),size:11,secondary:true)])
+        ],notes:[Prose(L("各輸出分別記憶。上限僅在原生控制啟用時由軟體校正；硬體旋鈕可能短暫超過上限。", "Saved per output. The ceiling is enforced by software while native control is on; the hardware knob may briefly exceed it.")),
+            Prose(L("控制目標只決定調整哪一組音量，不會切換 DAC 的實體插孔。", "The control target chooses which level to adjust. It does not switch the DAC’s physical output."))])
         let reference=section(L("建立你的聆聽基準", "Your listening reference"),[],notes:[
-            text(L("固定其他增益，只用 DAC 調整", "Fix other gain stages; adjust with the DAC"),size:12),
-            text(L("固定喇叭旋鈕、座位與播放器音量，再用 DAC 調整日常音量。Apple Watch 的「噪音」讀值可作粗略參考；dBA 不能直接換算成這裡的 dB。", "Keep speaker gain, seating and player volume fixed. Use the DAC for daily adjustments. Apple Watch Noise readings are a rough reference; dBA is not the dB shown here."),size:12,secondary:true),
-            text(L("DAC 音量設定 · 不是房間的聲壓讀值", "DAC level · Not the sound pressure in your room"),size:12,secondary:true)])
+            text(L("固定其他增益，只用 DAC 調整", "Fix other gain stages; adjust with the DAC")),
+            Prose(L("固定喇叭旋鈕、座位與播放器音量，再用 DAC 調整日常音量。Apple Watch 的「噪音」讀值可作粗略參考；dBA 不能直接換算成這裡的 dB。", "Keep speaker gain, seating and player volume fixed. Use the DAC for daily adjustments. Apple Watch Noise readings are a rough reference; dBA is not the dB shown here.")),
+            Prose(L("DAC 音量設定 · 不是房間的聲壓讀值", "DAC level · Not the sound pressure in your room"))])
         floor.setAccessibilityLabel(L("滑桿下限 dB", "Slider minimum, dB"));ceiling.setAccessibilityLabel(L("音量上限 dB", "Volume ceiling, dB"))
-        let device=section(L("裝置連線", "Device connection"),[describedRow(text(L("USB 重接或喚醒後會先讀取 DAC 狀態，再恢復控制。手動改選其他 Mac 輸出時，不會自動搶回。", "After USB reconnect or wake, device state is read before control resumes. Selecting another Mac output prevents automatic takeover."),size:11,secondary:true),[button(L("重新同步", "Sync now"),#selector(resync)),button(L("重新綁定 DAC", "Pair DAC again"),#selector(rebind))])])
+        let device=section(L("裝置連線", "Device connection"),[describedRow(Prose(L("USB 重接或喚醒後會先讀取 DAC 狀態，再恢復控制。手動改選其他 Mac 輸出時，不會自動搶回。", "After USB reconnect or wake, device state is read before control resumes. Selecting another Mac output prevents automatic takeover.")),[button(L("重新同步", "Sync now"),#selector(resync)),button(L("重新綁定 DAC", "Pair DAC again"),#selector(rebind))])])
         pages=[volumePage,eqPage,scrollPage([range,reference,device],maxWidth:640),scrollPage([startup,presence,appearance],maxWidth:640)]
         navigation.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false);displayPage(0)
         panel=split;refresh(force:true)

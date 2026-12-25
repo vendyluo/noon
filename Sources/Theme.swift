@@ -55,6 +55,38 @@ enum Theme {
     static func formatDB(_ db:Double)->String { String(format:"%.1f",db).replacingOccurrences(of:"-",with:"−") }
 }
 
+/// Explanatory small print: a readable line length, room between the lines, and no Chinese word split across two of them.
+final class Prose:NSTextField {
+    /// About 45 Chinese characters at 11 pt. The notes run to two lines, so a little over the usual 40 reads better than a third line.
+    static let measure:CGFloat=500
+    /// Words the system's dictionary takes for two.
+    private static let terms=["讀值","旋鈕","播放器"]
+    /// The words alone: the joiners are only for the line breaks, and translation looks a label up by its text.
+    override var stringValue:String { get { super.stringValue.replacingOccurrences(of:"\u{2060}",with:"") } set { say(newValue) } }
+    convenience init(_ value:String) {
+        self.init(wrappingLabelWithString:"");isSelectable=false;font = .systemFont(ofSize:11);textColor = .secondaryLabelColor
+        setContentCompressionResistancePriority(.defaultLow,for:.horizontal);say(value)
+    }
+    private func say(_ value:String) {
+        let p=NSMutableParagraphStyle();p.lineSpacing=3;p.lineBreakMode = .byWordWrapping
+        attributedStringValue=NSAttributedString(string:Prose.joined(value),attributes:[.font:NSFont.systemFont(ofSize:11),.foregroundColor:NSColor.secondaryLabelColor,.paragraphStyle:p])
+    }
+    /// Chinese may break between any two characters, so a word joiner goes inside each word.
+    static func joined(_ value:String)->String {
+        let s=NSMutableString(string:value), all=CFRange(location:0,length:s.length);var glued=Set<Int>()
+        func glue(_ at:Int,_ length:Int) {
+            guard s.substring(with:NSRange(location:at,length:length)).unicodeScalars.allSatisfy({ (0x3400...0x9FFF).contains($0.value) }) else { return }
+            glued.formUnion((at..<at+length).dropFirst())
+        }
+        guard let t=CFStringTokenizerCreate(nil,value as CFString,all,kCFStringTokenizerUnitWord,Locale(identifier:"zh-Hant") as CFLocale) else { return value }
+        while CFStringTokenizerAdvanceToNextToken(t).rawValue != 0 { let r=CFStringTokenizerGetCurrentTokenRange(t);glue(r.location,r.length) }
+        for term in terms { let r=s.range(of:term);if r.location != NSNotFound { glue(r.location,r.length) } }
+        for i in glued.sorted(by:>) { s.insert("\u{2060}",at:i) }
+        return s as String
+    }
+    override func accessibilityValue()->String? { stringValue }
+}
+
 /// Filled by its layer, so a large group costs no drawing buffer.
 final class GroupBox:NSView {
     init() { super.init(frame:.zero);wantsLayer=true }

@@ -130,8 +130,7 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         func line(_ views:[NSView],spacing:CGFloat=12)->NSStackView { let s=NSStackView(views:views);s.spacing=spacing;return s }
         func gap()->NSView { let v=NSView();v.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.horizontal);return v }
         func note(_ value:String)->NSTextField {
-            let t=NSTextField(wrappingLabelWithString:value);t.isSelectable=false;t.font = .systemFont(ofSize:11);t.textColor = .secondaryLabelColor
-            t.setContentCompressionResistancePriority(.defaultLow,for:.horizontal);return t
+            let t=Prose(value);t.widthAnchor.constraint(lessThanOrEqualToConstant:Prose.measure).isActive=true;return t
         }
         func add(_ v:NSView) { view.addArrangedSubview(v);v.widthAnchor.constraint(equalTo:view.widthAnchor).isActive=true }
         // Left, the DAC's own memory: load a preset or store one. Right, templates, which only fill in the draft.
@@ -171,7 +170,7 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         for f in gains+qs+frequencies.dropFirst()+btFields { f.widthAnchor.constraint(equalTo:frequencies[0].widthAnchor).isActive=true }
         add(Theme.group(grid,padding:NSEdgeInsets(top:12,left:Theme.inset,bottom:14,right:Theme.inset)))
         let notes=NSStackView(views:[note(L("調整 DAC 內建 EQ。編輯後按「套用到 DAC」，才會改變聲音。", "Edit the DAC’s built-in EQ. Sound changes only after you apply.")),note(L("頻率響應示意（RBJ 模型）；實際聲音由 DAC 處理，曲線不含 Loudness 等其他 DSP。可直接拖曳圓點調整頻率與增益。", "Approximate response (RBJ model). DSP runs on the DAC; Loudness and other processing are not shown. Drag the dots to adjust frequency and gain."))])
-        notes.orientation = .vertical;notes.alignment = .leading;notes.spacing=4;notes.edgeInsets=NSEdgeInsets(top:0,left:Theme.inset,bottom:0,right:Theme.inset);add(notes)
+        notes.orientation = .vertical;notes.alignment = .leading;notes.spacing=8;notes.edgeInsets=NSEdgeInsets(top:0,left:Theme.inset,bottom:0,right:Theme.inset);add(notes)
 
         apply.target=self;apply.action=#selector(applyChanges);reload.target=self;reload.action=#selector(reloadHardware);discard.target=self;discard.action=#selector(discardDraft)
         for t in [message,presetStatus] { t.isSelectable=false;t.font = .systemFont(ofSize:11);t.textColor = .secondaryLabelColor;t.setContentCompressionResistancePriority(.defaultLow,for:.horizontal) }

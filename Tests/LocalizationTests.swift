@@ -13,6 +13,11 @@ import AppKit
   delegate.editor.gains[2].stringValue="-1.0";delegate.editor.changed()
   let draft=delegate.editor.draft
   _ = delegate.bridge.controlSummary
+  func prose(_ v:NSView)->[Prose] { (v as? Prose).map { [$0] } ?? v.subviews.flatMap(prose) }
+  let notes=delegate.pages.flatMap(prose), chinese=notes.map(\.stringValue)
+  // The device page names the case: "不能" stays in one piece, and nothing but the line breaks knows about it.
+  assert(notes.count>=8 && notes.contains { $0.attributedStringValue.string.contains("不\u{2060}能") } && !chinese.contains { $0.contains("\u{2060}") } && notes.allSatisfy { $0.accessibilityValue()==$0.stringValue })
+  assert(Prose.joined("與播放器的讀值，Mac")=="與播\u{2060}放\u{2060}器的讀\u{2060}值，Mac")
   Localization.language="en";delegate.localizeInterface()
   assert(delegate.editor.draft==draft && delegate.editor.dirty && midi.writes.isEmpty)
   assert(delegate.bridge.controlSummary=="Direct DAC control · Native control off")
@@ -35,7 +40,7 @@ import AppKit
   func labels(_ v:NSView)->[NSTextField] { (v as? NSTextField).map { [$0] } ?? v.subviews.flatMap(labels) }
   assert(labels(delegate.pages[1]).contains { $0.attributedStringValue.isEqual(to:band) },"Switching language drops the band colors")
   Localization.language="zh-Hant";delegate.localizeInterface()
-  assert(delegate.editor.apply.title=="套用到 DAC" && delegate.editor.draft==draft)
+  assert(delegate.editor.apply.title=="套用到 DAC" && delegate.editor.draft==draft && notes.map(\.stringValue)==chinese && notes.contains { $0.attributedStringValue.string.contains("不\u{2060}能") })
   print("PASS: all page labels translate to English and back; EQ draft preserved; language switching sends no DAC writes")
  }
 }
