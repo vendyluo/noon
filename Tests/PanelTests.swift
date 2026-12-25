@@ -21,17 +21,55 @@ import AppKit
   delegate.buildWindow()
   assert(delegate.outputs.selectedSegment==1 && delegate.targetTitle.stringValue=="Phones" && delegate.floor.stringValue=="-114.5" && delegate.dial.value == -30)
 
-  // Polling an unchanged device must not redraw the dial or the EQ curve.
+  // The dial follows the device through its layers; polling an unchanged device must not redraw the EQ curve.
   // Asked of the layers: NSView.needsDisplay stays false in a window that was never shown.
   func settle(_ v:NSView) { delegate.window?.layoutIfNeeded();delegate.window?.displayIfNeeded();v.display();assert(!v.layer!.needsDisplay()) }
-  settle(delegate.dial)
-  delegate.refresh(force:true);assert(!delegate.dial.layer!.needsDisplay(),"An unchanged poll redraws the dial")
-  midi.hardware(6,12,-310);delegate.refresh(force:true);assert(delegate.dial.layer!.needsDisplay() && delegate.dial.value == -31)
+  midi.hardware(6,12,-310);delegate.refresh(force:true);assert(delegate.dial.value == -31 && delegate.dial.accessibilityValue() as? String=="−31.0 dB")
   delegate.navigation.selectRowIndexes(IndexSet(integer:1),byExtendingSelection:false);delegate.displayPage(1)
   let curve=delegate.editor.curve
   settle(curve)
   delegate.refresh(force:true);assert(!curve.layer!.needsDisplay(),"An unchanged poll redraws the EQ curve")
   midi.hardware(7,6,10);delegate.refresh(force:true);assert(curve.layer!.needsDisplay())
+
+  // No page may widen the window past its minimum size, in either language.
+  func fits(_ state:String) {
+   for language in ["en","zh-Hant"] {
+    Localization.language=language;delegate.localizeInterface();delegate.refresh(force:true)
+    for page in Page.allCases.map(\.rawValue) {
+     delegate.displayPage(page);delegate.window?.setFrame(NSRect(origin:.zero,size:delegate.window!.minSize),display:false);delegate.window?.layoutIfNeeded()
+     assert(delegate.window?.frame.size==delegate.window?.minSize,"Page \(page) (\(language), \(state)) needs \(delegate.window!.frame.size)")
+    }
+   }
+   delegate.displayPage(1)
+  }
+  fits("connected")
+  // A scroll over the dial changes the volume, so at the smallest size the page under it must have nothing to scroll.
+  for (language,message) in [("en",nil),("zh-Hant",nil),("en","DAC did not confirm the settings. Control has stopped. Sync and try again.")] {
+   Localization.language=language;delegate.localizeInterface();delegate.refresh(force:true);delegate.showNotice(message);delegate.displayPage(0);delegate.window?.layoutIfNeeded()
+   let scroll=delegate.pages[0].subviews.compactMap { $0 as? NSScrollView }.first!, room=scroll.contentView.bounds.height-scroll.contentView.contentInsets.top
+   assert(scroll.documentView!.frame.height<=room,"The volume page (\(language)) needs \(scroll.documentView!.frame.height) of \(room)")
+  }
+
+  // Swipes add up slowly and stop with the fingers; a wheel notch is a step.
+  func scroll(_ dy:Int32,_ unit:CGScrollEventUnit = .pixel,momentum:Bool=false) {
+   let e=CGEvent(scrollWheelEvent2Source:nil,units:unit,wheelCount:1,wheel1:dy,wheel2:0,wheel3:0)!
+   if momentum { e.setIntegerValueField(.scrollWheelEventMomentumPhase,value:2) }
+   delegate.dial.scrollWheel(with:NSEvent(cgEvent:e)!)
+  }
+  midi.hardware(6,12,-300);delegate.refresh(force:true)
+  for _ in 0..<30 { scroll(4) };assert(delegate.dial.value == -25 && midi.state[6]?[12] == -250,"\(delegate.dial.value)")
+  for _ in 0..<30 { scroll(40,momentum:true) };assert(midi.state[6]?[12] == -250,"A flick keeps turning the volume up")
+  scroll(-1,.line);assert(delegate.dial.value < -25)
+  midi.writes.removeAll();delegate.displayPage(1)
+
+  // Shortcuts reach a field through the main menu, which the app needs even though it shows no menu bar.
+  let shortcuts=NSApp.mainMenu!.items.compactMap(\.submenu).flatMap(\.items)
+  assert(Set(shortcuts.map(\.keyEquivalent)).isSuperset(of:[",","q","x","c","v","a","z","Z","m","w"]))
+  assert(shortcuts.filter { ["x","c","v","a","z","Z","m","w"].contains($0.keyEquivalent) }.allSatisfy { $0.target == nil })
+  Localization.language="en";delegate.localizeInterface()
+  let titles=NSApp.mainMenu!.items.compactMap(\.submenu).flatMap { [$0.title]+$0.items.map(\.title) }
+  assert(titles.contains("Edit") && titles.contains("Paste") && !titles.contains { $0.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) } },"\(titles)")
+  Localization.language="zh-Hant";delegate.localizeInterface()
 
   // Closing with the cursor in an untouched EQ field is not an edit.
   delegate.window?.makeFirstResponder(delegate.editor.frequencies[0]);assert(delegate.editor.frequencies[0].currentEditor() != nil && !delegate.hasDraft)
@@ -49,8 +87,16 @@ import AppKit
   assert(delegate.hasDraft && !delegate.eqItem.isEnabled && delegate.presetItems.allSatisfy { !$0.isEnabled })
   delegate.buildWindow()
   assert(delegate.window?.frame==frame && delegate.window?.contentViewController===delegate.panel)
-  assert(delegate.navigation.selectedRow==1 && delegate.pageTitle.stringValue=="等化器" && delegate.pages[1].window===delegate.window)
+  assert(delegate.navigation.selectedRow==1 && delegate.window?.title=="等化器" && delegate.pages[1].window===delegate.window)
   assert(delegate.editor.draft==draft && delegate.editor.dirty && delegate.editor.gains[2].stringValue=="-1.0" && midi.writes.isEmpty)
-  print("PASS: menu works before the panel exists; late panel shows live state; unchanged polls redraw nothing; closing lets go of the window and keeps page, frame and EQ draft")
+  fits("EQ draft")
+  // An apply that the DAC confirms after the window is gone still ends the draft, so the menu works again.
+  delegate.editor.discardDraft();delegate.editor.gains[2].stringValue="-1.0";delegate.editor.changed();midi.acknowledge=false;delegate.editor.applyChanges()
+  assert(delegate.hasDraft && delegate.editor.pendingApply);delegate.releaseWindow()
+  midi.acknowledge=true;midi.snapshot();delegate.refresh(force:true);assert(!delegate.hasDraft && delegate.eqItem.isEnabled)
+  delegate.buildWindow()
+  midi.present=false;midi.onTopology?();delegate.refresh(force:true);assert(!delegate.bridge.connected && !delegate.noticeRow.isHidden)
+  fits("offline")
+  print("PASS: menu works before the panel exists; late panel shows live state; unchanged polls do not redraw the curve; every page fits the minimum window in both languages; closing lets go of the window and keeps page, frame and EQ draft; the volume page never scrolls; swipes add up and momentum is ignored; standard shortcuts exist in both languages")
  }
 }

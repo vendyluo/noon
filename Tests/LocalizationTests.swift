@@ -28,6 +28,10 @@ import AppKit
   for i in delegate.editor.template.itemArray { for t in [i.title,i.toolTip ?? ""] where t.unicodeScalars.contains(where:{(0x3400...0x9FFF).contains($0.value)}) { untranslated.append(t) } }
   assert(untranslated.isEmpty,"Untranslated templates: \(untranslated)")
   assert(delegate.editor.apply.title=="Apply to DAC")
+  delegate.refresh(force:true);assert(delegate.mute.title=="Mute")
+  let band=delegate.editor.bandLabel("Band 1",0).attributedStringValue
+  func labels(_ v:NSView)->[NSTextField] { (v as? NSTextField).map { [$0] } ?? v.subviews.flatMap(labels) }
+  assert(labels(delegate.pages[1]).contains { $0.attributedStringValue.isEqual(to:band) },"Switching language drops the band colors")
   Localization.language="zh-Hant";delegate.localizeInterface()
   assert(delegate.editor.apply.title=="套用到 DAC" && delegate.editor.draft==draft)
   print("PASS: all page labels translate to English and back; EQ draft preserved; language switching sends no DAC writes")

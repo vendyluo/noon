@@ -73,8 +73,11 @@ final class FakeAudio:AudioTransport {
     var configurations:[String]=[]
     var failRange=false, failVolume=false, playbackError=false
     func checkPlayback(_ box:AudioObjectID)throws { if playbackError { throw BridgeError.message("playback failed") } }
+    /// Core Audio is asked about every device on each call, so callers that run on a timer are counted.
+    var lookups=0
     func devices()->[AudioEndpoint] {
-        (available ? [AudioEndpoint(id:deviceID,uid:"DAC-A",name:"ADI-2 DAC A")] : []) +
+        lookups += 1
+        return (available ? [AudioEndpoint(id:deviceID,uid:"DAC-A",name:"ADI-2 DAC A")] : []) +
         [AudioEndpoint(id:proxyID,uid:Audio.proxyUID,name:"Detent"),AudioEndpoint(id:3,uid:"other",name:"Other output")]
     }
     func box()throws->AudioObjectID { 7 }

@@ -196,6 +196,68 @@ import CoreAudio
             lb.disable();assert(a.normal==3 && a.system==3)
         }
         print("PASS: locked output plays through the physical DAC, resumes when unlocked, and Disable still restores the original output")
+        // Quick steps add up although the DAC has not answered the first one, with native control off and on.
+        assert(BridgeError.message("why").localizedDescription == "why" && (BridgeError.message("why") as Error).localizedDescription == "why")
+        for native in [false,true] {
+            let suite="local.Detent.StepTests.\(UUID())",d=UserDefaults(suiteName:suite)!
+            defer { d.removePersistentDomain(forName:suite) }
+            let m=FakeMIDI(),a=FakeAudio(),t=Clock()
+            let sb=try Bridge(midi:m,audio:a,settings:Settings(d),now:{t.time},startTimer:false)
+            if native { try sb.enable() }
+            m.acknowledge=false
+            for _ in 0..<20 { try sb.setVolume(sb.level!-0.5) }
+            assert(sb.db == -10 && sb.level == -20);sb.tick();assert(m.state[3]?[12] == -200)
+            try sb.setMuted(true);assert(sb.muted && !sb.hardwareMuted);sb.tick();assert(m.state[3]?[15] == 1)
+            // Unanswered, the shown level falls back to what the DAC last reported.
+            t.time += 0.6;assert(sb.level == -10 && !sb.muted)
+            m.acknowledge=true;m.snapshot();assert(sb.level == -20 && sb.db == -20 && sb.muted)
+            // The knob on the DAC wins at once over a request that has already been answered.
+            m.hardware(3,12,-350);assert(sb.level == -35)
+            sb.select(channel:6);assert(sb.level == -30 && !sb.muted)
+        }
+        print("PASS: quick volume steps add up before the DAC answers, and an unanswered step is not shown as the level")
+        // Standing still is quiet: no news, no redraw, and no survey of every audio device twenty times a second.
+        for native in [false,true] {
+            let suite="local.Detent.IdleTests.\(UUID())",d=UserDefaults(suiteName:suite)!
+            defer { d.removePersistentDomain(forName:suite) }
+            let m=FakeMIDI(),a=FakeAudio(),t=Clock()
+            let ib=try Bridge(midi:m,audio:a,settings:Settings(d),now:{t.time},startTimer:false)
+            if native { try ib.enable() }
+            for _ in 0..<100 { t.time += 0.05;ib.tick() }
+            var updates=0;ib.onUpdate={ updates += 1 };a.lookups=0;let polls=m.writes.count
+            for _ in 0..<200 { t.time += 0.05;ib.tick() }
+            assert(m.writes.count-polls<=10 && updates<=m.writes.count-polls && a.lookups<=20,"\(updates) updates, \(a.lookups) lookups in ten seconds")
+            // The proxy is still noticed on the next tick, also under a new device ID.
+            if !native { a.proxyID=12;a.normal=12;a.system=12;t.time += 0.05;ib.tick();assert(ib.enabled && a.gate) }
+            // So is the user leaving it.
+            a.normal=3;t.time += 0.05;ib.tick();assert(!ib.enabled && !ib.wanted && updates>0)
+        }
+        print("PASS: an idle bridge reports nothing and surveys the audio devices once a second; the proxy is noticed at once")
+        // Sync now sees a preset that was stored on the DAC itself, so saving over it asks first.
+        do {
+            let m=FakeMIDI(),t=Clock(),suite="local.Detent.ResyncTests.\(UUID())",d=UserDefaults(suiteName:suite)!
+            defer { d.removePersistentDomain(forName:suite) }
+            let eq:[Int:Int]=[2:1,3:1,4:0,5:100,6:5,7:0,8:500,9:10,10:0,11:1000,12:10,13:0,14:5000,15:10,16:1,17:0,18:10000,19:10,20:1,21:-2,22:85,23:9,24:0,25:6500,26:7,27:0,28:0]
+            m.state[3]?[11]=0;m.state[4]=eq;m.state[5]=eq
+            let rb=try Bridge(midi:m,audio:FakeAudio(),settings:Settings(d),now:{t.time},startTimer:false)
+            for _ in 0..<30 { t.time += 0.2;rb.tick() }
+            assert(!rb.readingPresets && rb.emptyPresets.contains(7))
+            m.presets[7]=[13*32+4:-2];m.presetNames[7]="Front panel"
+            try rb.resync();assert(rb.readingPresets)
+            do { try rb.savePreset(8,name:"Early",state:rb.eqState!);assertionFailure("saved while presets were being read") } catch {}
+            let writes=m.writes.filter { $0[5] != 3 }.count
+            for _ in 0..<30 { t.time += 0.2;rb.tick() }
+            assert(!rb.emptyPresets.contains(7) && rb.presetNames[7] == "Front panel" && m.writes.filter { $0[5] != 3 }.count == writes)
+            // While a save is being verified its read-back comes first.
+            try rb.savePreset(8,name:"Now",state:rb.eqState!);try rb.resync()
+            for _ in 0..<10 { t.time += 0.2;rb.tick() }
+            assert(rb.presetWrite == .saved(8));rb.forgetPresetWrite();assert(rb.presetWrite == nil)
+            // Offline, it reconnects right away or says why it cannot.
+            m.present=false;rb.topologyChanged()
+            do { try rb.resync();assertionFailure("no error offline") } catch {}
+            m.present=true;try rb.resync();assert(rb.connected)
+        }
+        print("PASS: Sync now re-reads the DAC's presets without writing, never during a save, and reconnects when offline")
         print("PASS: off-grid ceiling snaps without a clamp loop; lease renews during a continuous drag; unmute holds the gate until confirmed")
         print("PASS: range configuration/scalar failures stop renewal and roll back preferences; driver failure stops control; explicit retry recovers")
         print("PASS: startup/handshake, two-way volume, unrelated topology, reconnect with new IDs, sleep/wake, ceiling, mute without gain jump, manual routing, target persistence, restart, acknowledgement timeout")

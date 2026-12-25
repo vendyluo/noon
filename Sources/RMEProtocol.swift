@@ -121,7 +121,9 @@ struct SysExFramer {
     }
 }
 
-enum BridgeError: Error, CustomStringConvertible {
+enum BridgeError: LocalizedError, CustomStringConvertible {
     case message(String)
     var description:String { switch self { case .message(let s): return s } }
+    /// NSAlert shows this one; without it every error reads “The operation couldn’t be completed.”
+    var errorDescription:String? { description }
 }

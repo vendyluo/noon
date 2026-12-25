@@ -7,7 +7,7 @@ final class MenuPanel:NSView {
     let nativeLabel=NSTextField(labelWithString:"")
     let native=MenuToggle()
     let statusText=NSTextField(labelWithString:"")
-    lazy var status=StatusPill(label:statusText)
+    lazy var status=StatusLabel(label:statusText)
     let reading=NSTextField(labelWithString:"—")
     let unit=NSTextField(labelWithString:"dB")
     let mute=NSButton()
@@ -20,12 +20,12 @@ final class MenuPanel:NSView {
         super.init(frame:NSRect(x:0,y:0,width:Self.width,height:10))
         title.font = .systemFont(ofSize:13,weight:.semibold)
         nativeLabel.font = .systemFont(ofSize:11);nativeLabel.textColor = .secondaryLabelColor
-        reading.font=Theme.rounded(30,.semibold);reading.textColor = .labelColor
-        unit.font=Theme.rounded(13,.medium);unit.textColor = .secondaryLabelColor
+        reading.font=Theme.rounded(34,.medium);reading.textColor = .labelColor
+        unit.font = .systemFont(ofSize:13,weight:.medium);unit.textColor = .secondaryLabelColor
         mute.bezelStyle = .circular;mute.isBordered=true;mute.setButtonType(.momentaryPushIn);mute.imagePosition = .imageOnly
         mute.widthAnchor.constraint(equalToConstant:30).isActive=true;mute.heightAnchor.constraint(equalToConstant:30).isActive=true
         slider.cell=MenuSliderCell();slider.minValue = -114.5;slider.maxValue=0
-        slider.isContinuous=true;slider.controlSize = .regular
+        slider.isContinuous=true;slider.controlSize = .regular;slider.heightAnchor.constraint(equalToConstant:24).isActive=true
         // Menu windows are never key, so stock controls draw their accent in the inactive gray.
         hint.font = .systemFont(ofSize:11);hint.textColor = .secondaryLabelColor;hint.lineBreakMode = .byTruncatingTail
 
@@ -39,7 +39,7 @@ final class MenuPanel:NSView {
         let levelRow=line([value,spacer2,mute])
         let stack=NSStackView(views:[header,status,levelRow,slider,outputs,hint])
         stack.orientation = .vertical;stack.alignment = .leading;stack.spacing=8
-        stack.setCustomSpacing(12,after:status);stack.setCustomSpacing(4,after:levelRow);stack.setCustomSpacing(12,after:slider)
+        stack.setCustomSpacing(2,after:header);stack.setCustomSpacing(10,after:status);stack.setCustomSpacing(2,after:levelRow);stack.setCustomSpacing(12,after:slider)
         stack.translatesAutoresizingMaskIntoConstraints=false;addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:16),stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-16),
@@ -80,18 +80,20 @@ final class MenuToggle:NSControl {
     override func accessibilityPerformPress()->Bool { toggle() }
 }
 
-/// Fills the track up to the knob with the accent color, which NSSlider drops in a menu.
+/// The dial's ring laid flat: detents light up to the knob, in the accent color NSSlider drops in a menu.
 final class MenuSliderCell:NSSliderCell {
+    var muted=false { didSet { if muted != oldValue { controlView?.needsDisplay=true } } }
     override func drawBar(inside rect:NSRect,flipped:Bool) {
-        let track=NSRect(x:rect.minX,y:rect.midY-2,width:rect.width,height:4)
-        NSColor.quaternaryLabelColor.setFill();NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
-        let knob=knobRect(flipped:flipped)
-        var filled=track;filled.size.width=max(0,knob.midX-track.minX)
-        NSColor.controlAccentColor.withAlphaComponent(isEnabled ? 1 : 0.4).setFill();NSBezierPath(roundedRect:filled,xRadius:2,yRadius:2).fill()
+        let knob=knobRect(flipped:flipped).midX, count=54, pitch=(rect.width-2)/CGFloat(count-1), lit:NSColor=muted ? .systemRed : isEnabled ? .controlAccentColor : .tertiaryLabelColor
+        for i in 0..<count {
+            let x=rect.minX+CGFloat(i)*pitch
+            (x+1<=knob ? lit : Theme.tick).setFill()
+            NSBezierPath(roundedRect:NSRect(x:x,y:rect.midY-5,width:2,height:10),xRadius:1,yRadius:1).fill()
+        }
     }
 }
 
-/// Segmented picker drawn by hand so the selection keeps its accent color inside a menu.
+/// Segmented picker drawn by hand: a menu window is never key, so the stock one always looks disabled.
 final class MenuSegments:NSControl {
     let labels:[String]
     var selectedSegment=0 { didSet { needsDisplay=true;setAccessibilityValue(labels.indices.contains(selectedSegment) ? labels[selectedSegment] : nil) } }
@@ -108,8 +110,8 @@ final class MenuSegments:NSControl {
         NSColor.quaternaryLabelColor.setFill();NSBezierPath(roundedRect:bounds,xRadius:8,yRadius:8).fill()
         for (i,label) in labels.enumerated() {
             let r=rect(i),selected=i == selectedSegment
-            if selected { NSColor.controlAccentColor.withAlphaComponent(isEnabled ? 1 : 0.4).setFill();NSBezierPath(roundedRect:r,xRadius:6,yRadius:6).fill() }
-            let color:NSColor=selected ? .white : (isEnabled ? .labelColor : .tertiaryLabelColor)
+            if selected { Theme.selection.setFill();NSBezierPath(roundedRect:r,xRadius:6,yRadius:6).fill() }
+            let color:NSColor=isEnabled ? .labelColor : .tertiaryLabelColor
             let text=NSAttributedString(string:label,attributes:[.font:NSFont.systemFont(ofSize:13,weight:selected ? .semibold : .regular),.foregroundColor:color])
             let size=text.size();text.draw(at:NSPoint(x:r.midX-size.width/2,y:r.midY-size.height/2))
         }
@@ -176,7 +178,17 @@ extension AppDelegate {
         _ = menuItem(L("顯示控制面板", "Open control panel"),#selector(show),appMenu)
         let preferences=menuItem(L("設定…", "Settings…"),#selector(showSettings),appMenu);preferences.keyEquivalent=","
         appMenu.addItem(.separator())
-        let quitMain=menuItem(L("結束 Detent", "Quit Detent"),#selector(quit),appMenu);quitMain.keyEquivalent="q";NSApp.mainMenu=main
+        let quitMain=menuItem(L("結束 Detent", "Quit Detent"),#selector(quit),appMenu);quitMain.keyEquivalent="q"
+        // Shortcuts live in the main menu even while the app shows none: without these, ⌘V does nothing in a field.
+        // Their target is whatever has focus.
+        func standard(_ title:String,_ items:[(String,Selector,String)?]) {
+            let m=NSMenu(title:title), top=NSMenuItem(title:title,action:nil,keyEquivalent:"");top.submenu=m;main.addItem(top)
+            for i in items { if let (title,action,key)=i { m.addItem(NSMenuItem(title:title,action:action,keyEquivalent:key)) } else { m.addItem(.separator()) } }
+        }
+        standard(L("編輯", "Edit"),[(L("還原", "Undo"),Selector(("undo:")),"z"),(L("重做", "Redo"),Selector(("redo:")),"Z"),nil,
+            (L("剪下", "Cut"),#selector(NSText.cut(_:)),"x"),(L("拷貝", "Copy"),#selector(NSText.copy(_:)),"c"),(L("貼上", "Paste"),#selector(NSText.paste(_:)),"v"),(L("全選", "Select All"),#selector(NSText.selectAll(_:)),"a")])
+        standard(L("視窗", "Window"),[(L("縮到最小", "Minimize"),#selector(NSWindow.performMiniaturize(_:)),"m"),(L("關閉", "Close"),#selector(NSWindow.performClose(_:)),"w")])
+        NSApp.mainMenu=main
     }
     func sectionHeader(_ title:String)->NSMenuItem {
         if #available(macOS 14,*) { return .sectionHeader(title:title) }
@@ -189,18 +201,18 @@ extension AppDelegate {
         p.native.state=bridge.wanted ? .on : .off;p.native.isEnabled=canToggleNative
         p.native.setAccessibilityLabel(L("原生音量控制", "Native volume control"))
         p.statusText.stringValue=bridge.controlSummary;p.status.tone=tone
-        p.reading.stringValue=connected ? Theme.formatDB(bridge.db ?? 0) : "—"
-        p.reading.textColor=bridge.hardwareMuted ? .secondaryLabelColor : .labelColor
+        p.reading.stringValue=connected ? Theme.formatDB(bridge.level ?? 0) : "—"
+        p.reading.textColor=bridge.muted ? .secondaryLabelColor : .labelColor
         p.slider.minValue=bridge.range.minimum;p.slider.maxValue=bridge.range.maximum
-        if !p.slider.tracking { p.slider.doubleValue=shown };p.slider.isEnabled=ready
-        p.mute.image=Theme.symbol(bridge.hardwareMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",13)
-        p.mute.contentTintColor=bridge.hardwareMuted ? .systemRed : nil;p.mute.isEnabled=ready
-        p.mute.toolTip=bridge.hardwareMuted ? L("取消靜音", "Unmute") : L("靜音", "Mute")
+        if !p.slider.tracking { p.slider.doubleValue=shown };p.slider.isEnabled=ready;(p.slider.cell as? MenuSliderCell)?.muted=bridge.muted
+        p.mute.image=Theme.symbol(bridge.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",13)
+        p.mute.contentTintColor=bridge.muted ? .systemRed : nil;p.mute.isEnabled=ready
+        p.mute.toolTip=bridge.muted ? L("取消靜音", "Unmute") : L("靜音", "Mute")
         p.mute.setAccessibilityLabel(p.mute.toolTip)
         p.outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;p.outputs.isEnabled=connected
         p.outputs.setAccessibilityLabel(L("控制目標", "Control target"))
         let range=bridge.range
-        p.hint.stringValue=bridge.hardwareMuted ? L("已靜音 · 點喇叭取消", "Muted · Click the speaker to unmute")
+        p.hint.stringValue=bridge.muted ? L("已靜音 · 點喇叭取消", "Muted · Click the speaker to unmute")
             : jackNote(bridge.channel).map { "\(bridge.channelName) · \($0)" }
             ?? L("滑桿範圍 \(Theme.formatDB(range.minimum)) ～ \(Theme.formatDB(range.maximum)) dB", "Slider range \(Theme.formatDB(range.minimum)) to \(Theme.formatDB(range.maximum)) dB")
         let eqReady=connected && bridge.eqState != nil && !hasDraft
@@ -218,5 +230,5 @@ extension AppDelegate {
         }
         bridge.select(channel:channel);refresh(force:true)
     }
-    @objc func showEQ() { if panel == nil { buildPanel() };navigation.selectRowIndexes(IndexSet(integer:1),byExtendingSelection:false);displayPage(1);show() }
+    @objc func showEQ() { go(.equalizer) }
 }

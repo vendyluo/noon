@@ -1,6 +1,6 @@
 import AppKit
 
-/// Shared palette. Every color resolves per appearance, so Light, Dark and Auto all stay legible.
+/// Shared palette and measures. Every color resolves per appearance, so Light, Dark and Auto all stay legible.
 enum Theme {
     static func dynamic(light:NSColor,dark:NSColor)->NSColor {
         NSColor(name:nil) { $0.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua ? dark : light }
@@ -8,18 +8,19 @@ enum Theme {
     static func rgb(_ hex:UInt32,_ alpha:CGFloat=1)->NSColor {
         NSColor(srgbRed:CGFloat(hex>>16&255)/255,green:CGFloat(hex>>8&255)/255,blue:CGFloat(hex&255)/255,alpha:alpha)
     }
-    static let canvas=dynamic(light:rgb(0xF3F3F5),dark:rgb(0x1C1C1E))
-    static let card=dynamic(light:.white,dark:rgb(0x2A2A2D))
-    static let cardBorder=dynamic(light:NSColor(white:0,alpha:0.07),dark:NSColor(white:1,alpha:0.06))
-    static let display=dynamic(light:NSColor(white:1,alpha:0.55),dark:NSColor(white:0,alpha:0.22))
-    /// Soft ambient light behind the content so glass has something to refract.
-    static let glowA=dynamic(light:rgb(0x8FB4FF,0.55),dark:rgb(0x2F5BFF,0.30))
-    static let glowB=dynamic(light:rgb(0xD7B8FF,0.45),dark:rgb(0x7B3FE4,0.22))
-    static let glowC=dynamic(light:rgb(0x9FE7E0,0.40),dark:rgb(0x0FA3A3,0.16))
+    /// Page margin, and the inset of text inside a group.
+    static let margin:CGFloat=24, inset:CGFloat=14
+    /// Inset group, as in System Settings: one quiet fill, with no border, shadow or glass in the content layer.
+    static let group=dynamic(light:NSColor(white:0,alpha:0.035),dark:NSColor(white:1,alpha:0.055))
+    /// Opaque chip for text that sits on top of the EQ curve.
+    static let chip=dynamic(light:.white,dark:rgb(0x3A3A3D))
+    /// Raised segment of a picker that is drawn by hand.
+    static let selection=dynamic(light:.white,dark:NSColor(white:1,alpha:0.22))
     static let track=dynamic(light:NSColor(white:0,alpha:0.08),dark:NSColor(white:1,alpha:0.09))
-    static let tick=dynamic(light:NSColor(white:0,alpha:0.22),dark:NSColor(white:1,alpha:0.22))
-    static let knobFace=dynamic(light:NSColor(white:1,alpha:0.92),dark:NSColor(white:1,alpha:0.10))
-    static let knobEdge=dynamic(light:NSColor(white:0,alpha:0.10),dark:NSColor(white:1,alpha:0.10))
+    static let tick=dynamic(light:NSColor(white:0,alpha:0.15),dark:NSColor(white:1,alpha:0.18))
+    static let knobTop=dynamic(light:.white,dark:rgb(0x48484B))
+    static let knobBottom=dynamic(light:rgb(0xF1F1F3),dark:rgb(0x343437))
+    static let knobEdge=dynamic(light:NSColor(white:0,alpha:0.09),dark:NSColor(white:1,alpha:0.14))
     /// Five EQ bands, then Bass and Treble. Hues are spaced for both appearances.
     static let bands:[NSColor]=[
         dynamic(light:rgb(0xE5484D),dark:rgb(0xFF6369)), dynamic(light:rgb(0xF18A00),dark:rgb(0xFFA94D)),
@@ -34,21 +35,14 @@ enum Theme {
     static func symbol(_ name:String,_ size:CGFloat,_ weight:NSFont.Weight = .medium)->NSImage? {
         NSImage(systemSymbolName:name,accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:size,weight:weight))
     }
-    static var glass:Bool { if #available(macOS 26,*) { return true };return false }
-    /// Liquid Glass on macOS 26+, a solid hairline card on earlier systems.
-    static func surface(_ content:NSView,radius:CGFloat=18,padding:CGFloat=20)->NSView {
-        let host=NSView();content.translatesAutoresizingMaskIntoConstraints=false;host.addSubview(content)
-        NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo:host.leadingAnchor,constant:padding),content.trailingAnchor.constraint(equalTo:host.trailingAnchor,constant:-padding),content.topAnchor.constraint(equalTo:host.topAnchor,constant:padding),content.bottomAnchor.constraint(equalTo:host.bottomAnchor,constant:-padding)])
-        if #available(macOS 26,*) {
-            let glass=NSGlassEffectView();glass.cornerRadius=radius;glass.contentView=host;return glass
-        }
-        let card=CardView();card.radius=radius;host.translatesAutoresizingMaskIntoConstraints=false;card.addSubview(host)
-        NSLayoutConstraint.activate([host.leadingAnchor.constraint(equalTo:card.leadingAnchor),host.trailingAnchor.constraint(equalTo:card.trailingAnchor),host.topAnchor.constraint(equalTo:card.topAnchor),host.bottomAnchor.constraint(equalTo:card.bottomAnchor)])
-        return card
+    static func label(_ value:String,_ size:CGFloat=13,_ weight:NSFont.Weight = .regular,secondary:Bool=false)->NSTextField {
+        let t=NSTextField(labelWithString:value);t.font = .systemFont(ofSize:size,weight:weight);t.textColor=secondary ? .secondaryLabelColor : .labelColor;return t
     }
-    static func style(_ button:NSButton,large:Bool=false) {
-        if #available(macOS 26,*) { button.bezelStyle = .glass } else { button.bezelStyle = .rounded }
-        if large { button.controlSize = .large }
+    /// Pins `content` inside an inset group.
+    static func group(_ content:NSView,padding:NSEdgeInsets=NSEdgeInsets(top:0,left:Theme.inset,bottom:0,right:Theme.inset))->NSView {
+        let box=GroupBox();content.translatesAutoresizingMaskIntoConstraints=false;box.addSubview(content)
+        NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo:box.leadingAnchor,constant:padding.left),content.trailingAnchor.constraint(equalTo:box.trailingAnchor,constant:-padding.right),content.topAnchor.constraint(equalTo:box.topAnchor,constant:padding.top),content.bottomAnchor.constraint(equalTo:box.bottomAnchor,constant:-padding.bottom)])
+        return box
     }
     /// Marks the one action a surface is asking for.
     static func setProminent(_ button:NSButton,_ prominent:Bool) {
@@ -61,120 +55,121 @@ enum Theme {
     static func formatDB(_ db:Double)->String { String(format:"%.1f",db).replacingOccurrences(of:"-",with:"−") }
 }
 
-/// Rounded card surface with a hairline edge that tracks appearance changes.
-final class CardView:NSView {
-    var fill=Theme.card { didSet { needsDisplay=true } }
-    var radius:CGFloat=12 { didSet { needsDisplay=true } }
-    override func draw(_ dirtyRect:NSRect) {
-        let path=NSBezierPath(roundedRect:bounds.insetBy(dx:0.5,dy:0.5),xRadius:radius,yRadius:radius)
-        fill.setFill();path.fill();Theme.cardBorder.setStroke();path.lineWidth=1;path.stroke()
-    }
-}
-final class CanvasView:NSView {
-    override func setFrameSize(_ newSize:NSSize) { super.setFrameSize(newSize);needsDisplay=true }
-    override func draw(_ dirtyRect:NSRect) {
-        Theme.canvas.setFill();bounds.fill()
-        let reach=max(bounds.width,bounds.height)
-        for (color,x,y,r) in [(Theme.glowA,0.18,0.92,0.62),(Theme.glowB,0.92,0.78,0.5),(Theme.glowC,0.7,0.0,0.55)] as [(NSColor,CGFloat,CGFloat,CGFloat)] {
-            let c=NSPoint(x:bounds.minX+bounds.width*x,y:bounds.minY+bounds.height*y)
-            NSGradient(colors:[color,color.withAlphaComponent(0)])?.draw(fromCenter:c,radius:0,toCenter:c,radius:reach*r,options:[])
-        }
-    }
+/// Filled by its layer, so a large group costs no drawing buffer.
+final class GroupBox:NSView {
+    init() { super.init(frame:.zero);wantsLayer=true }
+    required init?(coder:NSCoder) { nil }
+    override var wantsUpdateLayer:Bool { true }
+    override func updateLayer() { layer?.backgroundColor=Theme.group.cgColor;layer?.cornerRadius=12;layer?.cornerCurve = .continuous }
 }
 
-/// Connection state as a colored dot plus the existing summary label.
-final class StatusPill:NSView {
+/// Connection state as a colored dot plus its summary.
+final class StatusLabel:NSView {
     enum Tone { case live, ready, busy, warning, offline }
     let label:NSTextField
     private let dot=NSView()
-    var tone:Tone = .offline { didSet { needsDisplay=true;dot.needsDisplay=true;updateDot() } }
-    init(label:NSTextField) {
+    var tone:Tone = .offline { didSet { updateDot() } }
+    init(label:NSTextField,lines:Int=1) {
         self.label=label;super.init(frame:.zero)
-        dot.wantsLayer=true;dot.layer?.cornerRadius=4
-        label.font = .systemFont(ofSize:12,weight:.medium);label.textColor = .labelColor;label.maximumNumberOfLines=1;label.lineBreakMode = .byTruncatingTail
+        dot.wantsLayer=true;dot.layer?.cornerRadius=3.5
+        label.font = .systemFont(ofSize:11);label.textColor = .secondaryLabelColor;label.maximumNumberOfLines=lines;label.lineBreakMode=lines==1 ? .byTruncatingTail : .byWordWrapping;label.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         for v in [dot,label] { v.translatesAutoresizingMaskIntoConstraints=false;addSubview(v) }
-        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant:8),dot.heightAnchor.constraint(equalToConstant:8),dot.leadingAnchor.constraint(equalTo:leadingAnchor,constant:10),dot.centerYAnchor.constraint(equalTo:centerYAnchor),label.leadingAnchor.constraint(equalTo:dot.trailingAnchor,constant:7),label.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-11),label.centerYAnchor.constraint(equalTo:centerYAnchor),heightAnchor.constraint(equalToConstant:24)])
+        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant:7),dot.heightAnchor.constraint(equalToConstant:7),dot.leadingAnchor.constraint(equalTo:leadingAnchor),dot.centerYAnchor.constraint(equalTo:label.topAnchor,constant:7),label.leadingAnchor.constraint(equalTo:dot.trailingAnchor,constant:6),label.trailingAnchor.constraint(equalTo:trailingAnchor),label.topAnchor.constraint(equalTo:topAnchor),label.bottomAnchor.constraint(equalTo:bottomAnchor)])
         updateDot()
     }
     required init?(coder:NSCoder) { nil }
     var color:NSColor { switch tone { case .live:return .systemGreen; case .ready:return .controlAccentColor; case .busy:return .systemYellow; case .warning:return .systemOrange; case .offline:return .tertiaryLabelColor } }
     private func updateDot() { effectiveAppearance.performAsCurrentDrawingAppearance { dot.layer?.backgroundColor=color.cgColor } }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance();updateDot() }
-    override func draw(_ dirtyRect:NSRect) {
-        color.withAlphaComponent(0.13).setFill();NSBezierPath(roundedRect:bounds,xRadius:bounds.height/2,yRadius:bounds.height/2).fill()
-    }
 }
 
 /// Large rotary volume control. Drag vertically, scroll, or use arrow keys; ⌥ gives 0.1 dB steps.
-/// Every device poll assigns all of these; redrawing unchanged values piles up hundreds of MB of drawing buffers.
+/// The ring is a row of detents that light up to the current level. Everything that moves is a Core Animation
+/// layer: turning the knob only changes a stroke end and a rotation, so no frame has to be drawn again.
 final class VolumeDial:NSControl {
-    var minValue = -114.5 { didSet { if minValue != oldValue { needsDisplay=true } } }
-    var maxValue = 0.0 { didSet { if maxValue != oldValue { needsDisplay=true } } }
-    var value = -114.5 { didSet { if value != oldValue { needsDisplay=true } } }
-    var hasValue=false { didSet { if hasValue != oldValue { needsDisplay=true } } }
-    var muted=false { didSet { if muted != oldValue { needsDisplay=true } } }
-    var mutedText="Muted" { didSet { if mutedText != oldValue { needsDisplay=true } } }
+    var minValue = -114.5 { didSet { if minValue != oldValue { update() } } }
+    var maxValue = 0.0 { didSet { if maxValue != oldValue { update() } } }
+    var value = -114.5 { didSet { if value != oldValue { update(animated:!editing) } } }
+    var hasValue=false { didSet { if hasValue != oldValue { update() } } }
+    var muted=false { didSet { if muted != oldValue { update(animated:true) } } }
+    var mutedText="Muted" { didSet { if mutedText != oldValue { update() } } }
     private(set) var tracking=false
-    private var dragOrigin:NSPoint = .zero, dragStart=0.0
+    private var editing=false
+    private var dragOrigin:NSPoint = .zero, dragStart=0.0, scrolled=0.0
+    private static let detents=90, radius:CGFloat=140, notch:CGFloat=14, knob:CGFloat=106
+    private let art=NSView(), ring=CAShapeLayer(), lit=CAShapeLayer(), shade=CALayer(), contact=CALayer(), face=CAGradientLayer(), hand=CALayer(), dot=CALayer()
+    private let number=NSTextField(labelWithString:"—"), unit=NSTextField(labelWithString:"dB"), low=NSTextField(labelWithString:""), high=NSTextField(labelWithString:"")
     override var doubleValue:Double { get { value } set { value=newValue } }
-    override var isEnabled:Bool { didSet { if isEnabled != oldValue { needsDisplay=true } } }
-    override var intrinsicContentSize:NSSize { NSSize(width:236,height:214) }
+    override var isEnabled:Bool { didSet { if !isEnabled { tracking=false };if isEnabled != oldValue { update() } } }
+    override var intrinsicContentSize:NSSize { NSSize(width:300,height:264) }
     override var acceptsFirstResponder:Bool { isEnabled }
-    override var focusRingMaskBounds:NSRect { dialRect }
-    override func drawFocusRingMask() { NSBezierPath(ovalIn:dialRect).fill() }
-    private var dialRect:NSRect { let s=bounds.width;return NSRect(x:bounds.midX-s/2,y:bounds.maxY-s,width:s,height:s) }
+    private var center:NSPoint { NSPoint(x:bounds.midX,y:bounds.maxY-Self.radius-2) }
+    private var knobRect:NSRect { NSRect(x:center.x-Self.knob,y:center.y-Self.knob,width:Self.knob*2,height:Self.knob*2) }
+    override var focusRingMaskBounds:NSRect { knobRect }
+    override func drawFocusRingMask() { NSBezierPath(ovalIn:knobRect).fill() }
     private var position:Double { maxValue>minValue ? min(1,max(0,(value-minValue)/(maxValue-minValue))) : 0 }
-    private func angle(_ p:Double)->CGFloat { CGFloat(225-270*p) }
+    private func angle(_ p:Double)->CGFloat { CGFloat(225-270*p)*CGFloat.pi/180 }
 
-    override func draw(_ dirtyRect:NSRect) {
-        let r=dialRect, c=NSPoint(x:r.midX,y:r.midY), outer=r.width/2-6
-        let alpha:CGFloat=isEnabled && hasValue ? 1 : 0.45
-        NSGraphicsContext.current?.cgContext.setAlpha(alpha)
-        // Ticks: 0.5 dB feel without implying a scale the DAC does not have.
-        for i in 0...40 {
-            let a=angle(Double(i)/40)*CGFloat.pi/180, major=i%10==0
-            let p=NSBezierPath();p.lineWidth=major ? 1.6 : 1;p.lineCapStyle = .round
-            p.move(to:NSPoint(x:c.x+(outer-(major ? 9 : 6))*cos(a),y:c.y+(outer-(major ? 9 : 6))*sin(a)));p.line(to:NSPoint(x:c.x+outer*cos(a),y:c.y+outer*sin(a)))
-            Theme.tick.setStroke();p.stroke()
+    init() {
+        super.init(frame:NSRect(x:0,y:0,width:300,height:264))
+        art.wantsLayer=true;addSubview(art)
+        for l in [ring,lit,shade,contact,face,hand] as [CALayer] { art.layer?.addSublayer(l) }
+        hand.addSublayer(dot)
+        for l in [ring,lit] { l.fillColor=nil;l.lineWidth=Self.notch }
+        number.font=Theme.rounded(50,.medium);unit.font = .systemFont(ofSize:13,weight:.medium)
+        for l in [low,high] { l.font=Theme.rounded(11);l.textColor = .secondaryLabelColor }
+        for l in [number,unit,low,high] { l.alignment = .center;addSubview(l) }
+    }
+    required init?(coder:NSCoder) { nil }
+    // The labels are part of the knob: a press on the number turns it too.
+    override func hitTest(_ point:NSPoint)->NSView? { super.hitTest(point) == nil ? nil : self }
+    override func layout() {
+        super.layout();art.frame=bounds
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        // One dash is one detent. The arc starts half a detent early so the first and last are whole.
+        let r=Self.radius-Self.notch/2, width:CGFloat=2.5, sweep=1.5*CGFloat.pi*r, pitch=sweep/CGFloat(Self.detents), path=CGMutablePath()
+        path.addArc(center:center,radius:r,startAngle:angle(0)+width/2/r,endAngle:angle(1)-width/2/r,clockwise:true)
+        for l in [ring,lit] { l.frame=art.bounds;l.path=path;l.lineDashPattern=[NSNumber(value:Double(width)),NSNumber(value:Double(pitch-width))] }
+        let round=CGPath(ellipseIn:CGRect(origin:.zero,size:knobRect.size),transform:nil)
+        for l in [shade,contact,face] { l.frame=knobRect;l.cornerRadius=Self.knob }
+        for (l,y,blur,opacity) in [(shade,-10,18,0.16),(contact,-1,2,0.14)] as [(CALayer,CGFloat,CGFloat,Float)] { l.shadowPath=round;l.shadowOffset=CGSize(width:0,height:y);l.shadowRadius=blur;l.shadowOpacity=opacity }
+        face.startPoint=CGPoint(x:0.5,y:1);face.endPoint=CGPoint(x:0.5,y:0);face.borderWidth=0.5
+        hand.bounds=CGRect(origin:.zero,size:knobRect.size);hand.position=center
+        // Out at the rim, clear of the digits: beside them it would read as a decimal point.
+        dot.frame=CGRect(x:knobRect.width-15,y:Self.knob-4,width:8,height:8);dot.cornerRadius=4
+        CATransaction.commit()
+        update()
+    }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance();update() }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties();for l in [ring,lit] { l.contentsScale=window?.backingScaleFactor ?? 2 } }
+    /// `animated` smooths the steps in which the DAC reports its own knob; input from this Mac tracks exactly.
+    func update(animated:Bool=false) {
+        let live=isEnabled && hasValue, p=position
+        CATransaction.begin()
+        if animated && !tracking && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { CATransaction.setAnimationDuration(0.16);CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name:.easeOut)) }
+        else { CATransaction.setDisableActions(true) }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let color:NSColor=muted ? .systemRed : live ? .controlAccentColor : .tertiaryLabelColor
+            ring.strokeColor=Theme.tick.cgColor;lit.strokeColor=color.cgColor;dot.backgroundColor=color.cgColor
+            face.colors=[Theme.knobTop.cgColor,Theme.knobBottom.cgColor];face.borderColor=Theme.knobEdge.cgColor
         }
-        let ring=outer-20
-        let track=NSBezierPath();track.appendArc(withCenter:c,radius:ring,startAngle:angle(0),endAngle:angle(1),clockwise:true);track.lineWidth=10;track.lineCapStyle = .round
-        Theme.track.setStroke();track.stroke()
-        let accent:NSColor=muted ? .systemRed : .controlAccentColor
-        if hasValue && position>0.002 {
-            let arc=NSBezierPath();arc.appendArc(withCenter:c,radius:ring,startAngle:angle(0),endAngle:angle(position),clockwise:true);arc.lineWidth=10;arc.lineCapStyle = .round
-            (muted ? accent.withAlphaComponent(0.55) : accent).setStroke();arc.stroke()
-        }
-        // Knob face with a soft shadow and a pointer that matches the menu bar icon.
-        let faceRadius=ring-17, face=NSRect(x:c.x-faceRadius,y:c.y-faceRadius,width:faceRadius*2,height:faceRadius*2)
-        NSGraphicsContext.saveGraphicsState()
-        let shadow=NSShadow();shadow.shadowBlurRadius=14;shadow.shadowOffset=NSSize(width:0,height:-4);shadow.shadowColor=NSColor.black.withAlphaComponent(0.16);shadow.set()
-        Theme.knobFace.setFill();NSBezierPath(ovalIn:face).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        // Specular rim: bright at the top, fading toward the bottom, like a lit glass edge.
-        NSGraphicsContext.saveGraphicsState()
-        let rim=NSBezierPath(ovalIn:face);rim.append(NSBezierPath(ovalIn:face.insetBy(dx:1.5,dy:1.5)));rim.windingRule = .evenOdd;rim.addClip()
-        NSGradient(colors:[NSColor(white:1,alpha:0.95),NSColor(white:1,alpha:0.05),Theme.knobEdge])?.draw(in:face,angle:-90)
-        NSGraphicsContext.restoreGraphicsState()
-        if hasValue {
-            let a=angle(position)*CGFloat.pi/180, at=NSPoint(x:c.x+(faceRadius-9)*cos(a),y:c.y+(faceRadius-9)*sin(a))
-            accent.setFill();NSBezierPath(ovalIn:NSRect(x:at.x-3.5,y:at.y-3.5,width:7,height:7)).fill()
-        }
-        let number=hasValue ? Theme.formatDB(value) : "—"
-        let big=NSAttributedString(string:number,attributes:[.font:Theme.rounded(30,.semibold),.foregroundColor:NSColor.labelColor])
-        let unit=NSAttributedString(string:muted ? mutedText : "dB",attributes:[.font:NSFont.systemFont(ofSize:12,weight:.semibold),.foregroundColor:muted ? NSColor.systemRed : NSColor.secondaryLabelColor])
-        big.draw(at:NSPoint(x:c.x-big.size().width/2,y:c.y-big.size().height/2+7))
-        unit.draw(at:NSPoint(x:c.x-unit.size().width/2,y:c.y-big.size().height/2-12))
-        let small:[NSAttributedString.Key:Any]=[.font:Theme.rounded(10,.medium),.foregroundColor:NSColor.tertiaryLabelColor]
-        for (p,text) in [(0.0,Theme.formatDB(minValue)),(1.0,Theme.formatDB(maxValue))] {
-            let s=NSAttributedString(string:text,attributes:small), a=angle(p)*CGFloat.pi/180
-            s.draw(at:NSPoint(x:c.x+(ring-6)*cos(a)-s.size().width/2,y:c.y+outer*sin(a)-s.size().height-2))
-        }
+        let steps=Double(Self.detents), last=(p*steps).rounded(), dash=2.5/Double(1.5*CGFloat.pi*(Self.radius-Self.notch/2))*steps
+        // The stroke ends in the gap after the last lit detent, so none is ever lit by half.
+        lit.strokeEnd=hasValue ? CGFloat(min(1,(last+(1+dash)/2)/(steps+dash))) : 0
+        hand.isHidden = !hasValue;hand.transform=CATransform3DMakeRotation(angle(p),0,0,1)
+        CATransaction.commit()
+        number.stringValue=hasValue ? Theme.formatDB(value) : "—";number.textColor=live ? .labelColor : .secondaryLabelColor
+        unit.stringValue=muted ? mutedText : "dB";unit.textColor=muted ? .systemRed : .secondaryLabelColor
+        low.stringValue=Theme.formatDB(minValue);high.stringValue=Theme.formatDB(maxValue)
+        let c=center, tall=number.fittingSize.height, reach=(Self.radius-Self.notch/2)*cos(CGFloat.pi/4)
+        number.frame=NSRect(x:c.x-Self.knob,y:c.y-tall/2+4,width:Self.knob*2,height:tall)
+        unit.frame=NSRect(x:c.x-Self.knob,y:number.frame.minY-12,width:Self.knob*2,height:17)
+        for (l,x) in [(low,c.x-reach),(high,c.x+reach)] { l.frame=NSRect(x:x-32,y:c.y-reach-26,width:64,height:14) }
     }
     private func commit(_ next:Double) {
         let clamped=min(maxValue,max(minValue,next))
         guard abs(clamped-value)>0.0001 else { return }
-        value=clamped;sendAction(action,to:target)
+        editing=true;value=clamped;editing=false;sendAction(action,to:target)
     }
     private func step(_ event:NSEvent?)->Double { event?.modifierFlags.contains(.option) == true ? 0.1 : 0.5 }
     // The window moves by its background; a drag here edits instead of moving the window.
@@ -191,9 +186,14 @@ final class VolumeDial:NSControl {
     }
     override func mouseUp(with event:NSEvent) { tracking=false }
     override func scrollWheel(with event:NSEvent) {
-        guard isEnabled, hasValue, event.scrollingDeltaY != 0 else { return }
-        let s=step(event), units=event.hasPreciseScrollingDeltas ? event.scrollingDeltaY/12 : event.scrollingDeltaY
-        commit(((value+Double(units)*s)/s).rounded()*s)
+        // Only fingers turn the knob: after a flick the trackpad keeps scrolling by itself, here into louder.
+        guard isEnabled, hasValue, event.momentumPhase.isEmpty else { return }
+        if event.phase == .began { scrolled=0 }
+        // A notch of a wheel is at least one step. A slow swipe is less than one per event, so the rest is carried over.
+        let precise=event.hasPreciseScrollingDeltas, turn=scrolled+Double(precise ? event.scrollingDeltaY/12 : event.scrollingDeltaY)
+        let steps=turn.rounded(precise ? .towardZero : .awayFromZero), s=step(event)
+        scrolled=precise ? turn-steps : 0
+        if steps != 0 { commit(((value+steps*s)/s).rounded()*s) }
     }
     override func keyDown(with event:NSEvent) {
         guard isEnabled, hasValue else { return super.keyDown(with:event) }
@@ -204,8 +204,9 @@ final class VolumeDial:NSControl {
         }
     }
     override func isAccessibilityElement()->Bool { true }
+    override func accessibilityChildren()->[Any]? { nil }
     override func accessibilityRole()->NSAccessibility.Role? { .slider }
     override func accessibilityValue()->Any? { hasValue ? "\(Theme.formatDB(value)) dB\(muted ? ", \(mutedText)" : "")" : "—" }
-    override func accessibilityPerformIncrement()->Bool { commit(value+0.5);return true }
-    override func accessibilityPerformDecrement()->Bool { commit(value-0.5);return true }
+    override func accessibilityPerformIncrement()->Bool { guard isEnabled, hasValue else { return false };commit(value+0.5);return true }
+    override func accessibilityPerformDecrement()->Bool { guard isEnabled, hasValue else { return false };commit(value-0.5);return true }
 }
