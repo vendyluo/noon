@@ -40,11 +40,16 @@ final class MenuPanel:NSView {
         // The output comes first: the level below it is that output's.
         let stack=NSStackView(views:[header,status,outputs,levelRow,slider])
         stack.orientation = .vertical;stack.alignment = .leading;stack.spacing=8
-        stack.setCustomSpacing(2,after:header);stack.setCustomSpacing(12,after:status);stack.setCustomSpacing(10,after:outputs);stack.setCustomSpacing(2,after:levelRow)
+        stack.setCustomSpacing(2,after:header)
+        stack.setCustomSpacing(12,after:status)
+        stack.setCustomSpacing(10,after:outputs)
+        stack.setCustomSpacing(2,after:levelRow)
         stack.translatesAutoresizingMaskIntoConstraints=false;addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:Self.leading),stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-Self.trailing),
-            stack.topAnchor.constraint(equalTo:topAnchor,constant:10),stack.bottomAnchor.constraint(equalTo:bottomAnchor,constant:-8),
+            stack.leadingAnchor.constraint(equalTo:leadingAnchor,constant:Self.leading),
+            stack.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-Self.trailing),
+            stack.topAnchor.constraint(equalTo:topAnchor,constant:10),
+            stack.bottomAnchor.constraint(equalTo:bottomAnchor,constant:-8),
             widthAnchor.constraint(equalToConstant:Self.width)
         ])
         for v in [header,outputs,levelRow,slider] { v.widthAnchor.constraint(equalTo:stack.widthAnchor).isActive=true }
@@ -93,7 +98,11 @@ final class MenuSwitchRow:NSView {
         name=NSTextField(labelWithString:title)
         super.init(frame:NSRect(x:0,y:0,width:MenuPanel.width,height:24));autoresizingMask=[.width]
         name.font = .menuFont(ofSize:0);toggle.target=target;toggle.action=action;toggle.setAccessibilityLabel(title);name.setAccessibilityElement(false)
-        for v in [name,toggle] { v.translatesAutoresizingMaskIntoConstraints=false;addSubview(v);v.centerYAnchor.constraint(equalTo:centerYAnchor).isActive=true }
+        for v in [name,toggle] {
+            v.translatesAutoresizingMaskIntoConstraints=false
+            addSubview(v)
+            v.centerYAnchor.constraint(equalTo:centerYAnchor).isActive=true
+        }
         name.leadingAnchor.constraint(equalTo:leadingAnchor,constant:MenuPanel.leading).isActive=true
         toggle.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-MenuPanel.trailing).isActive=true
     }
@@ -108,7 +117,8 @@ final class MenuSwitchRow:NSView {
 final class MenuSliderCell:NSSliderCell {
     var muted=false { didSet { if muted != oldValue { controlView?.needsDisplay=true } } }
     override func drawBar(inside rect:NSRect,flipped:Bool) {
-        let knob=knobRect(flipped:flipped).midX, count=54, pitch=(rect.width-2)/CGFloat(count-1), lit:NSColor=muted ? .systemRed : isEnabled ? .controlAccentColor : .tertiaryLabelColor
+        let knob=knobRect(flipped:flipped).midX, count=54, pitch=(rect.width-2)/CGFloat(count-1),
+            lit:NSColor=muted ? .systemRed : isEnabled ? .controlAccentColor : .tertiaryLabelColor
         for i in 0..<count {
             let x=rect.minX+CGFloat(i)*pitch
             (x+1<=knob ? lit : Theme.tick).setFill()
@@ -136,7 +146,8 @@ final class MenuSegments:NSControl {
             let r=rect(i),selected=i == selectedSegment
             if selected { Theme.selection.setFill();NSBezierPath(roundedRect:r,xRadius:6,yRadius:6).fill() }
             let color:NSColor=isEnabled ? .labelColor : .tertiaryLabelColor
-            let text=NSAttributedString(string:label,attributes:[.font:NSFont.systemFont(ofSize:13,weight:selected ? .semibold : .regular),.foregroundColor:color])
+            let text=NSAttributedString(string:label,
+                attributes:[.font:NSFont.systemFont(ofSize:13,weight:selected ? .semibold : .regular),.foregroundColor:color])
             let size=text.size();text.draw(at:NSPoint(x:r.midX-size.width/2,y:r.midY-size.height/2))
         }
     }
@@ -175,7 +186,9 @@ extension AppDelegate {
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         statusKnob=StatusKnob(item.button)
         item.button?.image=StatusKnob.image(position:0.5,amplitude:0)
-        item.button?.imagePosition = .imageLeading;item.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular);item.button?.setAccessibilityLabel(L("Noon 音量控制", "Noon volume control"))
+        item.button?.imagePosition = .imageLeading
+        item.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular)
+        item.button?.setAccessibilityLabel(L("Noon 音量控制", "Noon volume control"))
         let menu=NSMenu();menu.autoenablesItems=false;menu.showsStateColumn=false;menu.delegate=self;item.menu=menu
 
         let panel=MenuPanel();menuPanel=panel;slider=panel.slider
@@ -206,11 +219,19 @@ extension AppDelegate {
         // Their target is whatever has focus.
         func standard(_ title:String,_ items:[(String,Selector,String)?]) {
             let m=NSMenu(title:title), top=NSMenuItem(title:title,action:nil,keyEquivalent:"");top.submenu=m;main.addItem(top)
-            for i in items { if let (title,action,key)=i { m.addItem(NSMenuItem(title:title,action:action,keyEquivalent:key)) } else { m.addItem(.separator()) } }
+            for i in items {
+                if let (title,action,key)=i {
+                    m.addItem(NSMenuItem(title:title,action:action,keyEquivalent:key))
+                } else {
+                    m.addItem(.separator())
+                }
+            }
         }
         standard(L("編輯", "Edit"),[(L("還原", "Undo"),Selector(("undo:")),"z"),(L("重做", "Redo"),Selector(("redo:")),"Z"),nil,
-            (L("剪下", "Cut"),#selector(NSText.cut(_:)),"x"),(L("拷貝", "Copy"),#selector(NSText.copy(_:)),"c"),(L("貼上", "Paste"),#selector(NSText.paste(_:)),"v"),(L("全選", "Select All"),#selector(NSText.selectAll(_:)),"a")])
-        standard(L("視窗", "Window"),[(L("縮到最小", "Minimize"),#selector(NSWindow.performMiniaturize(_:)),"m"),(L("關閉", "Close"),#selector(NSWindow.performClose(_:)),"w")])
+            (L("剪下", "Cut"),#selector(NSText.cut(_:)),"x"),(L("拷貝", "Copy"),#selector(NSText.copy(_:)),"c"),
+            (L("貼上", "Paste"),#selector(NSText.paste(_:)),"v"),(L("全選", "Select All"),#selector(NSText.selectAll(_:)),"a")])
+        standard(L("視窗", "Window"),[(L("縮到最小", "Minimize"),#selector(NSWindow.performMiniaturize(_:)),"m"),
+            (L("關閉", "Close"),#selector(NSWindow.performClose(_:)),"w")])
         NSApp.mainMenu=main
     }
     func refreshMenu(shown:Double) {
@@ -241,7 +262,9 @@ extension AppDelegate {
     }
     /// What the switch above does right now, or what is wrong. The switch already says whether it is on.
     private var menuStatus:String {
-        guard bridge.failureMessage == nil, bridge.connected, bridge.enabled || !bridge.wanted else { return bridge.connected && bridge.locked ? L("DAC 音量已鎖定", "DAC volume is locked") : bridge.controlSummary }
+        guard bridge.failureMessage == nil, bridge.connected, bridge.enabled || !bridge.wanted else {
+            return bridge.connected && bridge.locked ? L("DAC 音量已鎖定", "DAC volume is locked") : bridge.controlSummary
+        }
         if bridge.locked { return bridge.controlSummary }
         if bridge.channel == 9, bridge.iemPlugged == false { return L("IEM 未插入", "IEM is not plugged in") }
         return bridge.enabled ? L("音量鍵直接控制 DAC", "Volume keys control the DAC") : L("音量鍵不控制 DAC", "Volume keys don't control the DAC")
@@ -251,7 +274,10 @@ extension AppDelegate {
         let channel=[3,6,9][max(0,menuPanel.outputs.selectedSegment)]
         guard !hasDraft else {
             menuPanel.outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0
-            item.menu?.cancelTracking();show();report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")));return
+            item.menu?.cancelTracking()
+            show()
+            report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")))
+            return
         }
         bridge.select(channel:channel);refresh(force:true)
     }

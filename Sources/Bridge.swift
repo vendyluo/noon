@@ -14,7 +14,11 @@ final class Bridge {
     var channel: Int { get { settings.channel } set { settings.channel = newValue } }
     var range: VolumeRange { settings.range(channel) }
     var status = L("正在讀取 ADI-2…", "Reading ADI-2…") {
-        didSet { if status != oldValue { bridgeLog.info("status: \(self.status, privacy: .public) enabled=\(self.enabled) wanted=\(self.wanted) connected=\(self.connected)") } }
+        didSet {
+            if status != oldValue {
+                bridgeLog.info("status: \(self.status, privacy: .public) enabled=\(self.enabled) wanted=\(self.wanted) connected=\(self.connected)")
+            }
+        }
     }
     private(set) var failureMessage:String? {
         didSet { if let failureMessage { bridgeLog.error("failure: \(failureMessage, privacy: .public)") } }
@@ -24,7 +28,9 @@ final class Bridge {
     var controlSummary:String {
         if failureMessage != nil { return L("控制已停止 · 需要處理", "Control stopped · Action needed") }
         if !connected { return wanted ? L("裝置離線 · 等待自動重連", "Device offline · Reconnecting automatically") : L("裝置離線", "Device offline") }
-        if !synchronized { return wanted ? L("DAC 音量已鎖定 · 解鎖後自動恢復原生控制", "DAC volume locked · Native control resumes when unlocked") : L("DAC 音量已鎖定", "DAC volume is locked") }
+        if !synchronized {
+            return wanted ? L("DAC 音量已鎖定 · 解鎖後自動恢復原生控制", "DAC volume locked · Native control resumes when unlocked") : L("DAC 音量已鎖定", "DAC volume is locked")
+        }
         if enabled { return hasPending ? L("原生控制 · 正在同步", "Native control · Syncing") : L("原生控制 · 已啟用", "Native control · Enabled") }
         return wanted ? L("正在恢復原生控制…", "Restoring native control…") : L("直接控制 DAC · 原生控制未啟用", "Direct DAC control · Native control off")
     }
@@ -32,7 +38,9 @@ final class Bridge {
     private(set) var enabled = false {
         didSet {
             // Renewing the lease on time keeps the sound on, so macOS must not put the app's timer to rest meanwhile.
-            if enabled, activity == nil { activity=ProcessInfo.processInfo.beginActivity(options:.userInitiatedAllowingIdleSystemSleep,reason:"Native volume control") }
+            if enabled, activity == nil {
+                activity=ProcessInfo.processInfo.beginActivity(options:.userInitiatedAllowingIdleSystemSleep,reason:"Native volume control")
+            }
             else if !enabled, let running=activity { ProcessInfo.processInfo.endActivity(running); activity=nil }
         }
     }
@@ -106,7 +114,8 @@ final class Bridge {
     var channelName: String { [3:"Line Out",6:"Phones",9:"IEM"][channel] ?? "Line Out" }
 
     convenience init() throws { try self.init(midi:RMEConnection(),audio:SystemAudio(),settings:Settings()) }
-    init(midi:MIDITransport,audio:AudioTransport,settings:Settings,now:@escaping()->TimeInterval = { ProcessInfo.processInfo.systemUptime },startTimer:Bool = true) throws {
+    init(midi:MIDITransport,audio:AudioTransport,settings:Settings,
+         now:@escaping()->TimeInterval = { ProcessInfo.processInfo.systemUptime },startTimer:Bool = true) throws {
         self.midi=midi; self.audio=audio; self.settings=settings; self.now=now
         wanted=settings.autoRestore && settings.wanted
         midi.onMessage = { [weak self] in self?.receive($0) }
@@ -198,12 +207,18 @@ final class Bridge {
         catch { setWanted(false); throw error }
     }
     private func activate() throws {
-        guard synchronized, let db=db else { throw BridgeError.message(L("等待完整硬體狀態，或此輸出已鎖定音量", "Waiting for complete device state, or this output has locked volume")) }
+        guard synchronized, let db=db else {
+            throw BridgeError.message(L("等待完整硬體狀態，或此輸出已鎖定音量", "Waiting for complete device state, or this output has locked volume"))
+        }
         let devices=audio.devices()
         let targets=devices.filter { $0.name.contains("ADI-2 DAC") && $0.uid != Audio.proxyUID }
         guard targets.count == 1 else { throw BridgeError.message(L("需要恰好一台 ADI-2 DAC", "Exactly one ADI-2 DAC is required")) }
-        if let bound=settings.deviceUID, bound != targets[0].uid { throw BridgeError.message(L("連接的 DAC 與先前不同；請先重新綁定裝置", "This DAC differs from the paired device. Pair it again first.")) }
-        guard let p=devices.first(where:{$0.uid == Audio.proxyUID}) else { throw BridgeError.message(L("找不到 Noon 驅動，請執行安裝程式", "Noon driver not found. Run the installer.")) }
+        if let bound=settings.deviceUID, bound != targets[0].uid {
+            throw BridgeError.message(L("連接的 DAC 與先前不同；請先重新綁定裝置", "This DAC differs from the paired device. Pair it again first."))
+        }
+        guard let p=devices.first(where:{$0.uid == Audio.proxyUID}) else {
+            throw BridgeError.message(L("找不到 Noon 驅動，請執行安裝程式", "Noon driver not found. Run the installer."))
+        }
         box=try audio.box(); proxy=p
         try audio.configure(box,"bridgeReady=0")
         try audio.configure(box,"outputDevice=\(targets[0].uid)")
@@ -275,12 +290,26 @@ final class Bridge {
             for system in [false,true] where (try? audio.defaultDevice(system)) == p.id { try? audio.setDefault(dac.id,system) }
         }
         pausedForLock=true; resumeRouteUID=Audio.proxyUID
-        status=L("此輸出音量已在 DAC 上鎖定 · 已改由實體 DAC 播放，解鎖後自動恢復", "This output's volume is locked on the DAC · Playing through the physical DAC; resumes when unlocked")
+        status=L("此輸出音量已在 DAC 上鎖定 · 已改由實體 DAC 播放，解鎖後自動恢復",
+            "This output's volume is locked on the DAC · Playing through the physical DAC; resumes when unlocked")
         publish()
     }
-    func disable() { pausedForLock=false; failureMessage=nil;setWanted(false); stop(restore:true); resumeRouteUID=nil; status=L("原生控制已停用", "Native control off"); publish() }
+    func disable() {
+        pausedForLock=false
+        failureMessage=nil
+        setWanted(false)
+        stop(restore:true)
+        resumeRouteUID=nil
+        status=L("原生控制已停用", "Native control off")
+        publish()
+    }
     func shutdown() { timer?.invalidate(); stop(restore:true); midi.disconnect() }
-    func rebindDevice() { disable(); settings.deviceUID=nil; status=L("已解除裝置綁定，下次啟用會綁定目前 DAC", "Device pairing cleared. The next activation will pair the connected DAC."); publish() }
+    func rebindDevice() {
+        disable()
+        settings.deviceUID=nil
+        status=L("已解除裝置綁定，下次啟用會綁定目前 DAC", "Device pairing cleared. The next activation will pair the connected DAC.")
+        publish()
+    }
     func setRange(_ newRange:VolumeRange) throws {
         let newRange=newRange.snapped
         guard newRange.valid else { throw BridgeError.message(L("音量範圍無效", "Invalid volume range")) }
@@ -370,7 +399,11 @@ final class Bridge {
         }
         if enabled, pending.isEmpty, let p=proxy, let db=db {
             if db > range.maximum {
-                do { holdGate=true; try audio.configure(box,"bridgeReady=0"); try send([RMEParameter(channel:channel,index:12,value:Int((range.maximum*10).rounded()))]) }
+                do {
+                    holdGate=true
+                    try audio.configure(box,"bridgeReady=0")
+                    try send([RMEParameter(channel:channel,index:12,value:Int((range.maximum*10).rounded()))])
+                }
                 catch { fail(error) }
             } else if let l=try? audio.volume(p.id,1), let r=try? audio.volume(p.id,2), let m=try? audio.muted(p.id),
                       abs(max(l,r)-lastScalar)<0.00005, m==lastMute {
@@ -381,7 +414,13 @@ final class Bridge {
         if !enabled && synchronized && !wanted && failureMessage == nil { status=L("已連接 · \(channelName)", "Connected · \(channelName)") }
         publish()
     }
-    private func fail(_ error:Error) { failureMessage=String(describing:error);setWanted(false); stop(restore:true); status=String(describing:error); publish() }
+    private func fail(_ error:Error) {
+        failureMessage=String(describing:error)
+        setWanted(false)
+        stop(restore:true)
+        status=String(describing:error)
+        publish()
+    }
     /// One round: do what is due. Runs when something changed or fell due, see `idleTime`.
     func tick() {
         lastTick=now()
@@ -413,7 +452,9 @@ final class Bridge {
             }
         }
         if let overdue=pending.values.first(where:{now()-$0.sent>2.5}) {
-            _ = overdue; fail(BridgeError.message(L("DAC 未確認設定，已停止自動控制；請重新同步後再試", "DAC did not confirm the settings. Control has stopped. Sync and try again."))); return
+            _ = overdue
+            fail(BridgeError.message(L("DAC 未確認設定，已停止自動控制；請重新同步後再試", "DAC did not confirm the settings. Control has stopped. Sync and try again.")))
+            return
         }
         if connected && now()-lastPoll>1 {
             lastPoll=now()
@@ -442,7 +483,11 @@ final class Bridge {
             if !wanted && now()-lastActivationAttempt >= 2 && proxyIsRoute() { adoptProxySelection(); return }
             if wanted && synchronized {
                 if let resume=resumeRouteUID, let current=currentRoute(), current != resume && current != Audio.proxyUID && current != settings.deviceUID {
-                    setWanted(false); stop(restore:true); status=L("偵測到其他音訊輸出，已取消自動恢復", "Another audio output was selected. Automatic restoration cancelled."); publish(); return
+                    setWanted(false)
+                    stop(restore:true)
+                    status=L("偵測到其他音訊輸出，已取消自動恢復", "Another audio output was selected. Automatic restoration cancelled.")
+                    publish()
+                    return
                 }
                 if now()-lastActivationAttempt < 2 { return }
                 lastActivationAttempt=now()
@@ -494,11 +539,13 @@ extension Bridge {
         guard !readingPresets else { throw BridgeError.message(L("正在讀取 DAC 預設，請稍候再存", "Still reading the DAC presets. Try again in a moment.")) }
         if case .verifying? = presetWrite { throw BridgeError.message(L("上一個預設還在儲存中", "Still saving the previous preset")) }
         guard let nameMessage=RMEProtocol.presetNameMessage(number,name) else {
-            throw BridgeError.message(L("名稱需為 1～\(RMEProtocol.presetNameLength) 個英數字元", "The name must be 1–\(RMEProtocol.presetNameLength) plain ASCII characters"))
+            throw BridgeError.message(L("名稱需為 1～\(RMEProtocol.presetNameLength) 個英數字元",
+                "The name must be 1–\(RMEProtocol.presetNameLength) plain ASCII characters"))
         }
         let users=outputsUsingPreset(number)
         guard users.isEmpty else {
-            throw BridgeError.message(L("第 \(number) 組正在 \(users.joined(separator:"、")) 使用中。DAC 覆蓋使用中的預設時會改掉該輸出目前的 EQ，請改存到其他格，或先在 DAC 上切換到別組。", "Preset \(number) is in use on \(users.joined(separator:", ")). The DAC changes that output's current EQ when an active preset is replaced, so choose another slot or switch presets on the DAC first."))
+            throw BridgeError.message(L("第 \(number) 組正在 \(users.joined(separator:"、")) 使用中。DAC 覆蓋使用中的預設時會改掉該輸出目前的 EQ，請改存到其他格，或先在 DAC 上切換到別組。",
+                "Preset \(number) is in use on \(users.joined(separator:", ")). The DAC changes that output's current EQ when an active preset is replaced, so choose another slot or switch presets on the DAC first."))
         }
         let batches=try state.presetParameters(number:number)
         // Ignore echoes of the buffer writes; only a flag word from the read-back starts collecting.

@@ -41,7 +41,12 @@ final class EQCurveView:NSView {
             label.draw(at:NSPoint(x:plot.minX-8-label.size().width,y:y(Double(g))-label.size().height/2))
         }
         for f in [20.0,50,100,200,500,1000,2000,5000,10000,20000] {
-            let p=NSBezierPath();p.move(to:NSPoint(x:x(f),y:plot.minY));p.line(to:NSPoint(x:x(f),y:plot.maxY));Theme.track.setStroke();p.lineWidth=0.6;p.stroke()
+            let p=NSBezierPath()
+            p.move(to:NSPoint(x:x(f),y:plot.minY))
+            p.line(to:NSPoint(x:x(f),y:plot.maxY))
+            Theme.track.setStroke()
+            p.lineWidth=0.6
+            p.stroke()
             let label=NSAttributedString(string:f>=1000 ? "\(Int(f/1000))k" : "\(Int(f))",attributes:attrs)
             label.draw(at:NSPoint(x:min(plot.maxX-label.size().width,max(plot.minX,x(f)-label.size().width/2)),y:plot.minY-18))
         }
@@ -60,11 +65,14 @@ final class EQCurveView:NSView {
             let active=h.index==dragging || h.index==hovered, r:CGFloat=active ? 9 : 7.5
             let dot=NSBezierPath(ovalIn:NSRect(x:h.point.x-r,y:h.point.y-r,width:r*2,height:r*2))
             Theme.bands[h.index].setFill();dot.fill();NSColor.windowBackgroundColor.setStroke();dot.lineWidth=2;dot.stroke()
-            let tag=NSAttributedString(string:h.index<5 ? "\(h.index+1)" : h.index==5 ? "B" : "T",attributes:[.font:Theme.rounded(9,.bold),.foregroundColor:NSColor.white])
+            let tag=NSAttributedString(string:h.index<5 ? "\(h.index+1)" : h.index==5 ? "B" : "T",
+                attributes:[.font:Theme.rounded(9,.bold),.foregroundColor:NSColor.white])
             tag.draw(at:NSPoint(x:h.point.x-tag.size().width/2,y:h.point.y-tag.size().height/2))
             if active {
-                let readout=NSAttributedString(string:"\(h.band.frequency>=1000 ? String(format:"%.2gk",h.band.frequency/1000) : String(format:"%.0f",h.band.frequency)) Hz  \(Theme.formatDB(h.band.gain)) dB",attributes:[.font:Theme.rounded(11,.semibold),.foregroundColor:NSColor.labelColor])
-                let box=NSRect(x:min(plot.maxX-readout.size().width-12,max(plot.minX,h.point.x-readout.size().width/2-6)),y:min(plot.maxY-20,h.point.y+14),width:readout.size().width+12,height:20)
+                let readout=NSAttributedString(string:"\(h.band.frequency>=1000 ? String(format:"%.2gk",h.band.frequency/1000) : String(format:"%.0f",h.band.frequency)) Hz  \(Theme.formatDB(h.band.gain)) dB",
+                    attributes:[.font:Theme.rounded(11,.semibold),.foregroundColor:NSColor.labelColor])
+                let box=NSRect(x:min(plot.maxX-readout.size().width-12,max(plot.minX,h.point.x-readout.size().width/2-6)),
+                    y:min(plot.maxY-20,h.point.y+14),width:readout.size().width+12,height:20)
                 Theme.chip.setFill();NSBezierPath(roundedRect:box,xRadius:6,yRadius:6).fill()
                 readout.draw(at:NSPoint(x:box.minX+6,y:box.minY+2))
             }
@@ -72,7 +80,8 @@ final class EQCurveView:NSView {
     }
     private func hit(_ event:NSEvent)->Int? {
         let p=convert(event.locationInWindow,from:nil)
-        return handles().min { hypot($0.point.x-p.x,$0.point.y-p.y)<hypot($1.point.x-p.x,$1.point.y-p.y) }.flatMap { hypot($0.point.x-p.x,$0.point.y-p.y)<14 ? $0.index : nil }
+        return handles().min { hypot($0.point.x-p.x,$0.point.y-p.y)<hypot($1.point.x-p.x,$1.point.y-p.y) }
+            .flatMap { hypot($0.point.x-p.x,$0.point.y-p.y)<14 ? $0.index : nil }
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas();trackingAreas.forEach(removeTrackingArea)
@@ -80,7 +89,9 @@ final class EQCurveView:NSView {
     }
     override func mouseMoved(with event:NSEvent) { hovered=editable ? hit(event) : nil }
     override func mouseExited(with event:NSEvent) { hovered=nil }
-    override func resetCursorRects() { if editable { for h in handles() { addCursorRect(NSRect(x:h.point.x-9,y:h.point.y-9,width:18,height:18),cursor:.openHand) } } }
+    override func resetCursorRects() {
+        if editable { for h in handles() { addCursorRect(NSRect(x:h.point.x-9,y:h.point.y-9,width:18,height:18),cursor:.openHand) } }
+    }
     // The window moves by its background; a drag here edits instead of moving the window.
     override var mouseDownCanMoveWindow: Bool { false }
     override func mouseDown(with event:NSEvent) { dragging=editable ? hit(event) : nil;if dragging != nil { NSCursor.closedHand.push() } }
@@ -97,7 +108,9 @@ final class EQCurveView:NSView {
     override func mouseUp(with event:NSEvent) { if dragging != nil { NSCursor.pop() };dragging=nil;window?.invalidateCursorRects(for:self);needsDisplay=true }
 }
 private extension NSRect {
-    func inset(left:CGFloat,right:CGFloat,top:CGFloat,bottom:CGFloat)->NSRect { NSRect(x:minX+left,y:minY+bottom,width:width-left-right,height:height-top-bottom) }
+    func inset(left:CGFloat,right:CGFloat,top:CGFloat,bottom:CGFloat)->NSRect {
+        NSRect(x:minX+left,y:minY+bottom,width:width-left-right,height:height-top-bottom)
+    }
 }
 final class EQEditor:NSObject,NSTextFieldDelegate {
     /// `view` scrolls; `bar` holds the state of the draft and its actions, and stays in sight.
@@ -147,8 +160,15 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         for button in [enabled,bt,dual] { button.target=self;button.action=#selector(changed) }
         side.addItems(withTitles:[L("左／雙聲道", "Left / stereo"),L("右聲道", "Right")]);side.target=self;side.action=#selector(sideChanged)
         compare.target=self;compare.action=#selector(compareChanged)
-        let slack=gap(), switches=line([enabled,bt,dual,side,slack,compare],spacing:10);switches.setCustomSpacing(6,after:dual);switches.setCustomSpacing(0,after:slack);add(switches)
-        var rows:[[NSView]]=[[NSTextField(labelWithString:L("頻段", "Band")),NSTextField(labelWithString:L("類型", "Type")),NSTextField(labelWithString:L("頻率 Hz", "Frequency Hz")),NSTextField(labelWithString:L("增益 dB", "Gain dB")),NSTextField(labelWithString:"Q")]]
+        let slack=gap(), switches=line([enabled,bt,dual,side,slack,compare],spacing:10)
+        switches.setCustomSpacing(6,after:dual)
+        switches.setCustomSpacing(0,after:slack)
+        add(switches)
+        var rows:[[NSView]]=[[
+            NSTextField(labelWithString:L("頻段", "Band")),NSTextField(labelWithString:L("類型", "Type")),
+            NSTextField(labelWithString:L("頻率 Hz", "Frequency Hz")),NSTextField(labelWithString:L("增益 dB", "Gain dB")),
+            NSTextField(labelWithString:"Q")
+        ]]
         for i in 0..<5 {
             let type=NSPopUpButton()
             let kinds:[FilterKind]=i==0 ? [.peak,.lowShelf,.highPass,.lowPass] : (i==4 ? [.peak,.highShelf,.lowPass] : [.peak])
@@ -160,20 +180,47 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
             let f=field(),g=field(),q=field();btFields += [f,g,q]
             rows.append([bandLabel(name,name == "Bass" ? 5 : 6),NSTextField(labelWithString:name == "Bass" ? "Low Shelf" : "High Shelf"),f,g,q])
         }
-        for (i,header) in rows[0].enumerated() { let h=header as! NSTextField;h.font = .systemFont(ofSize:11,weight:.medium);h.textColor = .secondaryLabelColor;if i>1 { h.alignment = .right } }
+        for (i,header) in rows[0].enumerated() {
+            let h=header as! NSTextField
+            h.font = .systemFont(ofSize:11,weight:.medium)
+            h.textColor = .secondaryLabelColor
+            if i>1 { h.alignment = .right }
+        }
         // The three number columns share the width that is left, so their digits line up from row to row.
         let grid=NSGridView(views:rows);grid.rowSpacing=8;grid.columnSpacing=16;grid.rowAlignment = .firstBaseline
         grid.column(at:0).width=84;grid.column(at:1).width=140
         for i in 0..<5 { grid.column(at:i).xPlacement = .fill }
         // Bass and Treble have a fixed type: plain text, on the same edge as the text in the menus above it.
-        for r in 6...7 { let c=grid.cell(atColumnIndex:1,rowIndex:r);c.xPlacement = .none;c.customPlacementConstraints=[c.contentView!.leadingAnchor.constraint(equalTo:types[0].leadingAnchor,constant:12)] }
+        for r in 6...7 {
+            let c=grid.cell(atColumnIndex:1,rowIndex:r)
+            c.xPlacement = .none
+            c.customPlacementConstraints=[c.contentView!.leadingAnchor.constraint(equalTo:types[0].leadingAnchor,constant:12)]
+        }
         for f in gains+qs+frequencies.dropFirst()+btFields { f.widthAnchor.constraint(equalTo:frequencies[0].widthAnchor).isActive=true }
         add(Theme.group(grid,padding:NSEdgeInsets(top:12,left:Theme.inset,bottom:14,right:Theme.inset)))
-        let notes=NSStackView(views:[note(L("調整 DAC 內建 EQ。編輯後按「套用到 DAC」，才會改變聲音。", "Edit the DAC’s built-in EQ. Sound changes only after you apply.")),note(L("頻率響應示意（RBJ 模型）；實際聲音由 DAC 處理，曲線不含 Loudness 等其他 DSP。可直接拖曳圓點調整頻率與增益。", "Approximate response (RBJ model). DSP runs on the DAC; Loudness and other processing are not shown. Drag the dots to adjust frequency and gain."))])
-        notes.orientation = .vertical;notes.alignment = .leading;notes.spacing=8;notes.edgeInsets=NSEdgeInsets(top:0,left:Theme.inset,bottom:0,right:Theme.inset);add(notes)
+        let notes=NSStackView(views:[
+            note(L("調整 DAC 內建 EQ。編輯後按「套用到 DAC」，才會改變聲音。", "Edit the DAC’s built-in EQ. Sound changes only after you apply.")),
+            note(L("頻率響應示意（RBJ 模型）；實際聲音由 DAC 處理，曲線不含 Loudness 等其他 DSP。可直接拖曳圓點調整頻率與增益。",
+                "Approximate response (RBJ model). DSP runs on the DAC; Loudness and other processing are not shown. Drag the dots to adjust frequency and gain."))
+        ])
+        notes.orientation = .vertical
+        notes.alignment = .leading
+        notes.spacing=8
+        notes.edgeInsets=NSEdgeInsets(top:0,left:Theme.inset,bottom:0,right:Theme.inset)
+        add(notes)
 
-        apply.target=self;apply.action=#selector(applyChanges);reload.target=self;reload.action=#selector(reloadHardware);discard.target=self;discard.action=#selector(discardDraft)
-        for t in [message,presetStatus] { t.isSelectable=false;t.font = .systemFont(ofSize:11);t.textColor = .secondaryLabelColor;t.setContentCompressionResistancePriority(.defaultLow,for:.horizontal) }
+        apply.target=self
+        apply.action=#selector(applyChanges)
+        reload.target=self
+        reload.action=#selector(reloadHardware)
+        discard.target=self
+        discard.action=#selector(discardDraft)
+        for t in [message,presetStatus] {
+            t.isSelectable=false
+            t.font = .systemFont(ofSize:11)
+            t.textColor = .secondaryLabelColor
+            t.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        }
         let state=NSStackView(views:[message,presetStatus]);state.orientation = .vertical;state.alignment = .leading;state.spacing=2
         for v in [state,gap(),reload,discard,apply] { bar.addArrangedSubview(v) }
         bar.spacing=8;bar.setCustomSpacing(16,after:state)
@@ -194,13 +241,17 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         f.delegate=self;f.target=self;f.action=#selector(changed);return f
     }
     func number(_ f:NSTextField)throws->Double {
-        guard let d=Double(f.stringValue.trimmingCharacters(in:.whitespaces)),d.isFinite else { throw BridgeError.message(L("請輸入有效數字", "Enter a valid number")) };return d
+        guard let d=Double(f.stringValue.trimmingCharacters(in:.whitespaces)),d.isFinite else {
+            throw BridgeError.message(L("請輸入有效數字", "Enter a valid number"))
+        }
+        return d
     }
     func capture()throws->EQState {
         guard var state=draft else { throw BridgeError.message(L("尚未讀取 EQ", "EQ has not been loaded")) }
         var bands=shownRight ? state.right : state.left
         for i in 0..<5 {
-            bands[i]=EQBand(kind:FilterKind(rawValue:types[i].titleOfSelectedItem ?? "Peak") ?? .peak,frequency:try number(frequencies[i]),gain:try number(gains[i]),q:try number(qs[i]))
+            bands[i]=EQBand(kind:FilterKind(rawValue:types[i].titleOfSelectedItem ?? "Peak") ?? .peak,
+                frequency:try number(frequencies[i]),gain:try number(gains[i]),q:try number(qs[i]))
         }
         if shownRight { state.right=bands } else { state.left=bands }
         state.enabled=enabled.state == .on;state.dual=dual.state == .on;state.btEnabled=bt.state == .on
@@ -214,8 +265,17 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         enabled.state=s.enabled ? .on : .off;dual.state=s.dual ? .on : .off;bt.state=s.btEnabled ? .on : .off
         side.isEnabled=s.dual;side.selectItem(at:shownRight ? 1 : 0)
         let bands=shownRight ? s.right : s.left
-        for i in 0..<5 { types[i].selectItem(withTitle:bands[i].kind.rawValue);frequencies[i].stringValue=String(format:"%.0f",bands[i].frequency);gains[i].stringValue=String(format:"%.1f",bands[i].gain);qs[i].stringValue=String(format:"%.1f",bands[i].q) }
-        for (offset,b) in [(0,s.bass),(3,s.treble)] { btFields[offset].stringValue=String(format:"%.0f",b.frequency);btFields[offset+1].stringValue=String(format:"%.1f",b.gain);btFields[offset+2].stringValue=String(format:"%.1f",b.q) }
+        for i in 0..<5 {
+            types[i].selectItem(withTitle:bands[i].kind.rawValue)
+            frequencies[i].stringValue=String(format:"%.0f",bands[i].frequency)
+            gains[i].stringValue=String(format:"%.1f",bands[i].gain)
+            qs[i].stringValue=String(format:"%.1f",bands[i].q)
+        }
+        for (offset,b) in [(0,s.bass),(3,s.treble)] {
+            btFields[offset].stringValue=String(format:"%.0f",b.frequency)
+            btFields[offset+1].stringValue=String(format:"%.1f",b.gain)
+            btFields[offset+2].stringValue=String(format:"%.1f",b.q)
+        }
         curve.state=s;curve.rightChannel=shownRight
     }
     func refresh() {
@@ -225,7 +285,10 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
             pendingApply=false
             if !expected.isEmpty && expected.allSatisfy({ bridge.values[$0.channel]?[$0.index] == $0.value }) {
                 dirty=false;baseline=nil;applyFailure=nil
-            } else { dirty=true;applyFailure=L("DAC 尚未確認全部設定；草稿已保留。請重新連線或讀取後再試。", "DAC has not confirmed all settings. Your draft is kept. Reconnect or reload before trying again.") }
+            } else {
+                dirty=true
+                applyFailure=L("DAC 尚未確認全部設定；草稿已保留。請重新連線或讀取後再試。", "DAC has not confirmed all settings. Your draft is kept. Reconnect or reload before trying again.")
+            }
             expected=[]
         }
         if !dirty && state != baseline { baseline=state;draft=state;paintFields() }
@@ -245,14 +308,20 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         template.isEnabled=editable && draft != nil
         var writing=false
         switch bridge.presetWrite {
-        case .verifying(let n)?: writing=true;presetStatus.stringValue=L("正在存入第 \(n) 組並讀回確認…", "Saving preset \(n) and reading it back…");presetStatus.textColor = .secondaryLabelColor
+        case .verifying(let n)?:
+            writing=true
+            presetStatus.stringValue=L("正在存入第 \(n) 組並讀回確認…", "Saving preset \(n) and reading it back…")
+            presetStatus.textColor = .secondaryLabelColor
         case .saved(let n)?: presetStatus.stringValue=L("已存入第 \(n) 組並確認", "Saved to preset \(n) and verified");presetStatus.textColor = .systemGreen
         case .failed(let n,let why)?: presetStatus.stringValue=L("第 \(n) 組儲存失敗：\(why)", "Preset \(n) failed: \(why)");presetStatus.textColor = .systemOrange
         case nil: presetStatus.stringValue=""
         }
         presetStatus.isHidden=presetStatus.stringValue.isEmpty
-        savePreset.isEnabled=editable && draft != nil && validationMessage == nil && !writing && !bridge.readingPresets && bridge.loadedPresetNames && bridge.presetNames.count == 20
-        preset.item(at:0)?.title=bridge.connected && bridge.eqState != nil ? L("DAC 預設：\(bridge.loadedPresetTitle)", "DAC preset: \(bridge.loadedPresetTitle)") : L("載入 DAC EQ 預設…", "Load DAC EQ preset…")
+        savePreset.isEnabled=editable && draft != nil && validationMessage == nil
+            && !writing && !bridge.readingPresets && bridge.loadedPresetNames && bridge.presetNames.count == 20
+        preset.item(at:0)?.title=bridge.connected && bridge.eqState != nil
+            ? L("DAC 預設：\(bridge.loadedPresetTitle)", "DAC preset: \(bridge.loadedPresetTitle)")
+            : L("載入 DAC EQ 預設…", "Load DAC EQ preset…")
         for n in 1...20 {
             preset.item(at:n)?.state=bridge.loadedPreset == n ? .on : .off
             let name=bridge.presetNames[n] ?? L("讀取中…", "Loading…")
@@ -262,16 +331,33 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         if let validationMessage { message.stringValue=validationMessage }
         else if let applyFailure { message.stringValue=applyFailure }
         else if pendingApply { message.stringValue=L("等待 DAC 確認 EQ 設定…", "Waiting for DAC to confirm EQ…") }
-        else if dirty && state != baseline { message.stringValue=L("硬體 EQ 已在別處變更；請先重新讀取，再套用編輯。", "EQ changed on the device. Reload before applying your edits.") }
-        else if dirty, let n=lastTemplate, draft?.left == EQTemplate.all[n].bands { let t=EQTemplate.all[n];message.stringValue=L("「\(t.name)」已放進草稿。\(t.note)。按「套用到 DAC」後才聽得到。", "“\(t.name)” is in the draft. \(t.note). Press Apply to DAC to hear it.") }
-        else if dirty { message.stringValue=L("尚未套用。增益步階 0.5 dB、Q 步階 0.1；高頻依硬體協定以 10 Hz 編碼。", "Not applied · Gain: 0.5 dB steps; Q: 0.1 steps; high frequencies: 10 Hz steps.") }
-        else { message.stringValue=state == nil ? L("等待完整 EQ 資料…", "Waiting for complete EQ data…") : L("已同步 \(bridge.channelName)。套用只變更目前 EQ，不覆寫 DAC 儲存的預設。", "Synced with \(bridge.channelName). Apply changes the current EQ, not stored presets.") }
+        else if dirty && state != baseline {
+            message.stringValue=L("硬體 EQ 已在別處變更；請先重新讀取，再套用編輯。", "EQ changed on the device. Reload before applying your edits.")
+        }
+        else if dirty, let n=lastTemplate, draft?.left == EQTemplate.all[n].bands {
+            let t=EQTemplate.all[n]
+            message.stringValue=L("「\(t.name)」已放進草稿。\(t.note)。按「套用到 DAC」後才聽得到。", "“\(t.name)” is in the draft. \(t.note). Press Apply to DAC to hear it.")
+        }
+        else if dirty {
+            message.stringValue=L("尚未套用。增益步階 0.5 dB、Q 步階 0.1；高頻依硬體協定以 10 Hz 編碼。", "Not applied · Gain: 0.5 dB steps; Q: 0.1 steps; high frequencies: 10 Hz steps.")
+        }
+        else {
+            message.stringValue=state == nil ? L("等待完整 EQ 資料…", "Waiting for complete EQ data…")
+                : L("已同步 \(bridge.channelName)。套用只變更目前 EQ，不覆寫 DAC 儲存的預設。", "Synced with \(bridge.channelName). Apply changes the current EQ, not stored presets.")
+        }
     }
     func controlTextDidChange(_ notification:Notification) { changed() }
     @objc func changed() {
         guard draft != nil else { return }
         dirty=true;applyFailure=nil;bridge.forgetPresetWrite()
-        do { let state=try capture();draft=state;if !state.dual && shownRight { shownRight=false;paintFields() };curve.state=state;side.isEnabled=state.dual;validationMessage=nil }
+        do {
+            let state=try capture()
+            draft=state
+            if !state.dual && shownRight { shownRight=false;paintFields() }
+            curve.state=state
+            side.isEnabled=state.dual
+            validationMessage=nil
+        }
         catch { validationMessage=L("輸入尚未完成或超出範圍：\(error)", "Incomplete or out-of-range input: \(error)") }
         refresh()
     }
@@ -291,7 +377,12 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
     @objc func applyChanges() {
         do {
             guard bridge.eqState==baseline else { throw BridgeError.message(L("硬體 EQ 已變動，請先重新讀取", "Device EQ changed. Reload first.")) }
-            let state=try capture();expected=try state.parameters(output:bridge.channel).map(RMEProtocol.normalized);applyFailure=nil;pendingApply=true;try bridge.applyEQ(state);refresh()
+            let state=try capture()
+            expected=try state.parameters(output:bridge.channel).map(RMEProtocol.normalized)
+            applyFailure=nil
+            pendingApply=true
+            try bridge.applyEQ(state)
+            refresh()
         } catch { pendingApply=false;expected=[];applyFailure=String(describing:error);refresh();report(error) }
     }
     /// Rebuilt on language change; template tags overlap the preset tags the generic menu localizer skips.
@@ -333,7 +424,8 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         form.rowSpacing=8;form.columnSpacing=10;name.widthAnchor.constraint(equalToConstant:220).isActive=true
         form.frame=NSRect(x:0,y:0,width:290,height:60)
         let alert=NSAlert();alert.messageText=L("存成 DAC 預設", "Save as DAC preset")
-        alert.informativeText=L("把目前編輯中的 EQ（含未套用的草稿）存進 DAC 的預設，之後可以直接在 DAC 上切換。目前的聲音不會改變。正在使用中的預設不能覆蓋，因為 DAC 會連帶改掉該輸出的 EQ。", "Stores the EQ being edited, including unapplied changes, in a DAC preset you can recall on the device. What you hear now does not change. Presets in use cannot be replaced, because the DAC would also change that output's EQ.")
+        alert.informativeText=L("把目前編輯中的 EQ（含未套用的草稿）存進 DAC 的預設，之後可以直接在 DAC 上切換。目前的聲音不會改變。正在使用中的預設不能覆蓋，因為 DAC 會連帶改掉該輸出的 EQ。",
+            "Stores the EQ being edited, including unapplied changes, in a DAC preset you can recall on the device. What you hear now does not change. Presets in use cannot be replaced, because the DAC would also change that output's EQ.")
         alert.accessoryView=form;alert.addButton(withTitle:L("儲存", "Save"));alert.addButton(withTitle:L("取消", "Cancel"))
         alert.window.initialFirstResponder=name
         alert.beginSheetModal(for:window) { [weak self] response in

@@ -38,12 +38,15 @@ final class Settings {
     var hasLaunchedPolish: Bool { get { defaults.bool(forKey:"hasLaunchedPolish") } set { defaults.set(newValue,forKey:"hasLaunchedPolish") } }
     var deviceUID: String? { get { defaults.string(forKey:"deviceUID") } set { defaults.set(newValue,forKey:"deviceUID") } }
     func range(_ channel: Int) -> VolumeRange {
-        let r=VolumeRange(minimum:defaults.object(forKey:"minimum.\(channel)") as? Double ?? -114.5,maximum:defaults.object(forKey:"maximum.\(channel)") as? Double ?? 0)
+        let r=VolumeRange(minimum:defaults.object(forKey:"minimum.\(channel)") as? Double ?? -114.5,
+            maximum:defaults.object(forKey:"maximum.\(channel)") as? Double ?? 0)
         return r.valid && r.snapped.valid ? r.snapped : VolumeRange()
     }
     func setRange(_ range: VolumeRange, channel: Int) throws {
         let range=range.snapped
-        guard range.valid else { throw BridgeError.message(L("範圍需介於 −114.5～0 dB，且上下限至少相差 6 dB", "The range must be within −114.5 to 0 dB and at least 6 dB wide.")) }
+        guard range.valid else {
+            throw BridgeError.message(L("範圍需介於 −114.5～0 dB，且上下限至少相差 6 dB", "The range must be within −114.5 to 0 dB and at least 6 dB wide."))
+        }
         defaults.set(range.minimum,forKey:"minimum.\(channel)"); defaults.set(range.maximum,forKey:"maximum.\(channel)")
     }
 }

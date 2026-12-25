@@ -29,19 +29,29 @@ enum Theme {
         dynamic(light:rgb(0x5B6B7A),dark:rgb(0x9AABBD))]
     static func rounded(_ size:CGFloat,_ weight:NSFont.Weight = .regular)->NSFont {
         let base=NSFont.systemFont(ofSize:size,weight:weight)
-        let descriptor=(base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor).addingAttributes([.featureSettings:[[NSFontDescriptor.FeatureKey.typeIdentifier:kNumberSpacingType,NSFontDescriptor.FeatureKey.selectorIdentifier:kMonospacedNumbersSelector]]])
+        let descriptor=(base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor)
+            .addingAttributes([.featureSettings:[[NSFontDescriptor.FeatureKey.typeIdentifier:kNumberSpacingType,
+                NSFontDescriptor.FeatureKey.selectorIdentifier:kMonospacedNumbersSelector]]])
         return NSFont(descriptor:descriptor,size:size) ?? base
     }
     static func symbol(_ name:String,_ size:CGFloat,_ weight:NSFont.Weight = .medium)->NSImage? {
         NSImage(systemSymbolName:name,accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:size,weight:weight))
     }
     static func label(_ value:String,_ size:CGFloat=13,_ weight:NSFont.Weight = .regular,secondary:Bool=false)->NSTextField {
-        let t=NSTextField(labelWithString:value);t.font = .systemFont(ofSize:size,weight:weight);t.textColor=secondary ? .secondaryLabelColor : .labelColor;return t
+        let t=NSTextField(labelWithString:value)
+        t.font = .systemFont(ofSize:size,weight:weight)
+        t.textColor=secondary ? .secondaryLabelColor : .labelColor
+        return t
     }
     /// Pins `content` inside an inset group.
     static func group(_ content:NSView,padding:NSEdgeInsets=NSEdgeInsets(top:0,left:Theme.inset,bottom:0,right:Theme.inset))->NSView {
         let box=GroupBox();content.translatesAutoresizingMaskIntoConstraints=false;box.addSubview(content)
-        NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo:box.leadingAnchor,constant:padding.left),content.trailingAnchor.constraint(equalTo:box.trailingAnchor,constant:-padding.right),content.topAnchor.constraint(equalTo:box.topAnchor,constant:padding.top),content.bottomAnchor.constraint(equalTo:box.bottomAnchor,constant:-padding.bottom)])
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo:box.leadingAnchor,constant:padding.left),
+            content.trailingAnchor.constraint(equalTo:box.trailingAnchor,constant:-padding.right),
+            content.topAnchor.constraint(equalTo:box.topAnchor,constant:padding.top),
+            content.bottomAnchor.constraint(equalTo:box.bottomAnchor,constant:-padding.bottom)
+        ])
         return box
     }
     /// Marks the one action a surface is asking for.
@@ -69,7 +79,8 @@ final class Prose:NSTextField {
     }
     private func say(_ value:String) {
         let p=NSMutableParagraphStyle();p.lineSpacing=3;p.lineBreakMode = .byWordWrapping
-        attributedStringValue=NSAttributedString(string:Prose.joined(value),attributes:[.font:NSFont.systemFont(ofSize:11),.foregroundColor:NSColor.secondaryLabelColor,.paragraphStyle:p])
+        attributedStringValue=NSAttributedString(string:Prose.joined(value),
+            attributes:[.font:NSFont.systemFont(ofSize:11),.foregroundColor:NSColor.secondaryLabelColor,.paragraphStyle:p])
     }
     /// Chinese may break between any two characters, so a word joiner goes inside each word.
     static func joined(_ value:String)->String {
@@ -104,13 +115,34 @@ final class StatusLabel:NSView {
     init(label:NSTextField,lines:Int=1) {
         self.label=label;super.init(frame:.zero)
         dot.wantsLayer=true;dot.layer?.cornerRadius=3.5
-        label.font = .systemFont(ofSize:11);label.textColor = .secondaryLabelColor;label.maximumNumberOfLines=lines;label.lineBreakMode=lines==1 ? .byTruncatingTail : .byWordWrapping;label.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        label.font = .systemFont(ofSize:11)
+        label.textColor = .secondaryLabelColor
+        label.maximumNumberOfLines=lines
+        label.lineBreakMode=lines==1 ? .byTruncatingTail : .byWordWrapping
+        label.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         for v in [dot,label] { v.translatesAutoresizingMaskIntoConstraints=false;addSubview(v) }
-        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant:7),dot.heightAnchor.constraint(equalToConstant:7),dot.leadingAnchor.constraint(equalTo:leadingAnchor),dot.centerYAnchor.constraint(equalTo:label.topAnchor,constant:7),label.leadingAnchor.constraint(equalTo:dot.trailingAnchor,constant:6),label.trailingAnchor.constraint(equalTo:trailingAnchor),label.topAnchor.constraint(equalTo:topAnchor),label.bottomAnchor.constraint(equalTo:bottomAnchor)])
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant:7),
+            dot.heightAnchor.constraint(equalToConstant:7),
+            dot.leadingAnchor.constraint(equalTo:leadingAnchor),
+            dot.centerYAnchor.constraint(equalTo:label.topAnchor,constant:7),
+            label.leadingAnchor.constraint(equalTo:dot.trailingAnchor,constant:6),
+            label.trailingAnchor.constraint(equalTo:trailingAnchor),
+            label.topAnchor.constraint(equalTo:topAnchor),
+            label.bottomAnchor.constraint(equalTo:bottomAnchor)
+        ])
         updateDot()
     }
     required init?(coder:NSCoder) { nil }
-    var color:NSColor { switch tone { case .live:return .systemGreen; case .ready:return .controlAccentColor; case .busy:return .systemYellow; case .warning:return .systemOrange; case .offline:return .tertiaryLabelColor } }
+    var color:NSColor {
+        switch tone {
+        case .live:return .systemGreen
+        case .ready:return .controlAccentColor
+        case .busy:return .systemYellow
+        case .warning:return .systemOrange
+        case .offline:return .tertiaryLabelColor
+        }
+    }
     private func updateDot() { effectiveAppearance.performAsCurrentDrawingAppearance { dot.layer?.backgroundColor=color.cgColor } }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance();updateDot() }
 }
@@ -130,7 +162,8 @@ final class VolumeDial:NSControl {
     private var dragOrigin:NSPoint = .zero, dragStart=0.0, scrolled=0.0
     private static let detents=90, radius:CGFloat=140, notch:CGFloat=14, knob:CGFloat=106
     private let art=NSView(), ring=CAShapeLayer(), lit=CAShapeLayer(), shade=CALayer(), contact=CALayer(), face=CAGradientLayer(), hand=CALayer(), dot=CALayer()
-    private let number=NSTextField(labelWithString:"—"), unit=NSTextField(labelWithString:"dB"), low=NSTextField(labelWithString:""), high=NSTextField(labelWithString:"")
+    private let number=NSTextField(labelWithString:"—"), unit=NSTextField(labelWithString:"dB"),
+        low=NSTextField(labelWithString:""), high=NSTextField(labelWithString:"")
     override var doubleValue:Double { get { value } set { value=newValue } }
     override var isEnabled:Bool { didSet { if !isEnabled { tracking=false };if isEnabled != oldValue { update() } } }
     override var intrinsicContentSize:NSSize { NSSize(width:300,height:264) }
@@ -164,7 +197,12 @@ final class VolumeDial:NSControl {
         for l in [ring,lit] { l.frame=art.bounds;l.path=path;l.lineDashPattern=[NSNumber(value:Double(width)),NSNumber(value:Double(pitch-width))] }
         let round=CGPath(ellipseIn:CGRect(origin:.zero,size:knobRect.size),transform:nil)
         for l in [shade,contact,face] { l.frame=knobRect;l.cornerRadius=Self.knob }
-        for (l,y,blur,opacity) in [(shade,-10,18,0.16),(contact,-1,2,0.14)] as [(CALayer,CGFloat,CGFloat,Float)] { l.shadowPath=round;l.shadowOffset=CGSize(width:0,height:y);l.shadowRadius=blur;l.shadowOpacity=opacity }
+        for (l,y,blur,opacity) in [(shade,-10,18,0.16),(contact,-1,2,0.14)] as [(CALayer,CGFloat,CGFloat,Float)] {
+            l.shadowPath=round
+            l.shadowOffset=CGSize(width:0,height:y)
+            l.shadowRadius=blur
+            l.shadowOpacity=opacity
+        }
         face.startPoint=CGPoint(x:0.5,y:1);face.endPoint=CGPoint(x:0.5,y:0);face.borderWidth=0.5
         hand.bounds=CGRect(origin:.zero,size:knobRect.size);hand.position=center
         // Out at the rim, clear of the digits: beside them it would read as a decimal point.
@@ -173,12 +211,18 @@ final class VolumeDial:NSControl {
         update()
     }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance();update() }
-    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties();for l in [ring,lit] { l.contentsScale=window?.backingScaleFactor ?? 2 } }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        for l in [ring,lit] { l.contentsScale=window?.backingScaleFactor ?? 2 }
+    }
     /// `animated` smooths the steps in which the DAC reports its own knob; input from this Mac tracks exactly.
     func update(animated:Bool=false) {
         let live=isEnabled && hasValue, p=position
         CATransaction.begin()
-        if animated && !tracking && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { CATransaction.setAnimationDuration(0.16);CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name:.easeOut)) }
+        if animated && !tracking && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            CATransaction.setAnimationDuration(0.16)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name:.easeOut))
+        }
         else { CATransaction.setDisableActions(true) }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let color:NSColor=muted ? .systemRed : live ? .controlAccentColor : .tertiaryLabelColor

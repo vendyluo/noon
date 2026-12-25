@@ -9,8 +9,22 @@ final class TrackingSlider:NSSlider {
 /// Pages of the control panel, by what they act on: the level, the sound, the DAC's setup, the app itself.
 enum Page:Int,CaseIterable {
     case volume, equalizer, device, settings
-    var title:String { switch self { case .volume:return L("音量", "Volume"); case .equalizer:return L("等化器", "Equalizer"); case .device:return L("裝置", "Device"); case .settings:return L("設定", "Settings") } }
-    var symbol:String { switch self { case .volume:return "speaker.wave.2"; case .equalizer:return "slider.horizontal.3"; case .device:return "hifireceiver"; case .settings:return "gearshape" } }
+    var title:String {
+        switch self {
+        case .volume:return L("音量", "Volume")
+        case .equalizer:return L("等化器", "Equalizer")
+        case .device:return L("裝置", "Device")
+        case .settings:return L("設定", "Settings")
+        }
+    }
+    var symbol:String {
+        switch self {
+        case .volume:return "speaker.wave.2"
+        case .equalizer:return "slider.horizontal.3"
+        case .device:return "hifireceiver"
+        case .settings:return "gearshape"
+        }
+    }
 }
 final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDelegate {
     /// The control panel is large, so it is built the first time it opens, and closing it releases the window
@@ -54,7 +68,10 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         sleepObservers.append(nc.addObserver(forName:NSWorkspace.willSleepNotification,object:nil,queue:.main) { [weak self] _ in self?.bridge.willSleep() })
         sleepObservers.append(nc.addObserver(forName:NSWorkspace.didWakeNotification,object:nil,queue:.main) { [weak self] _ in self?.bridge.didWake() })
         // The dial and EQ curve change only when their values change; the accent color is not one of them.
-        colorObserver=NotificationCenter.default.addObserver(forName:NSColor.systemColorsDidChangeNotification,object:nil,queue:.main) { [weak self] _ in self?.dial.update();self?.editor?.curve.needsDisplay=true }
+        colorObserver=NotificationCenter.default.addObserver(forName:NSColor.systemColorsDidChangeNotification,object:nil,queue:.main) { [weak self] _ in
+            self?.dial.update()
+            self?.editor?.curve.needsDisplay=true
+        }
         bridge.onUpdate = { [weak self] in self?.refresh() }
         refresh(force:true)
         applyDockPreference()
@@ -64,7 +81,12 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     }
     func container(_ stack:NSStackView)->NSView {
         let v=NSView();stack.translatesAutoresizingMaskIntoConstraints=false;v.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:v.leadingAnchor,constant:16),stack.trailingAnchor.constraint(lessThanOrEqualTo:v.trailingAnchor,constant:-16),stack.topAnchor.constraint(equalTo:v.topAnchor,constant:16),stack.bottomAnchor.constraint(lessThanOrEqualTo:v.bottomAnchor,constant:-12)])
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo:v.leadingAnchor,constant:16),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo:v.trailingAnchor,constant:-16),
+            stack.topAnchor.constraint(equalTo:v.topAnchor,constant:16),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo:v.bottomAnchor,constant:-12)
+        ])
         return v
     }
     func button(_ title:String,_ action:Selector)->NSButton { NSButton(title:title,target:self,action:action) }
@@ -77,7 +99,13 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         let wait=0.15-Date().timeIntervalSince(lastUIUpdate)
         if !force && wait>0 {
             // Coalesce bursts but always paint the last state.
-            if !refreshScheduled { refreshScheduled=true;DispatchQueue.main.asyncAfter(deadline:.now()+wait) { [weak self] in self?.refreshScheduled=false;self?.refresh(force:true) } }
+            if !refreshScheduled {
+                refreshScheduled=true
+                DispatchQueue.main.asyncAfter(deadline:.now()+wait) { [weak self] in
+                    self?.refreshScheduled=false
+                    self?.refresh(force:true)
+                }
+            }
             return
         }
         lastUIUpdate=Date()
@@ -104,7 +132,12 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         }
     }
     var hasDraft:Bool { editor?.dirty == true }
-    var tone:StatusLabel.Tone { bridge.failureMessage != nil || (bridge.connected && !bridge.synchronized) ? .warning : !bridge.connected ? .offline : bridge.enabled ? (bridge.hasPending ? .busy : .live) : bridge.wanted ? .busy : .ready }
+    var tone:StatusLabel.Tone {
+        bridge.failureMessage != nil || (bridge.connected && !bridge.synchronized) ? .warning
+            : !bridge.connected ? .offline
+                : bridge.enabled ? (bridge.hasPending ? .busy : .live)
+                    : bridge.wanted ? .busy : .ready
+    }
     var canToggleNative:Bool { bridge.wanted || bridge.synchronized }
     func refreshPanel(shown:Double) {
         let range=bridge.range
@@ -117,11 +150,22 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
         openOnLaunch.state=settings.showWindowOnLaunch ? .on : .off
         dial.minValue=range.minimum;dial.maxValue=range.maximum;if !dial.tracking { dial.value=shown }
         dial.hasValue=bridge.connected;dial.muted=bridge.muted;dial.mutedText=L("靜音", "Muted");dial.isEnabled=bridge.synchronized
-        targetTitle.stringValue=bridge.channelName;targetDetail.stringValue=([3:"RCA／XLR",6:"6.3 mm",9:"3.5 mm"][bridge.channel] ?? "")+(jackNote(bridge.channel).map { " · \($0)" } ?? "")
-        for (i,(c,jack)) in [(3,"RCA／XLR"),(6,"6.3 mm"),(9,"3.5 mm")].enumerated() { outputs.setToolTip(["\([3:"Line Out",6:"Phones",9:"IEM"][c]!) · \(jack)",jackNote(c)].compactMap { $0 }.joined(separator:"\n"),forSegment:i) }
+        targetTitle.stringValue=bridge.channelName
+        targetDetail.stringValue=([3:"RCA／XLR",6:"6.3 mm",9:"3.5 mm"][bridge.channel] ?? "")+(jackNote(bridge.channel).map { " · \($0)" } ?? "")
+        for (i,(c,jack)) in [(3,"RCA／XLR"),(6,"6.3 mm"),(9,"3.5 mm")].enumerated() {
+            outputs.setToolTip(["\([3:"Line Out",6:"Phones",9:"IEM"][c]!) · \(jack)",jackNote(c)].compactMap { $0 }.joined(separator:"\n"),forSegment:i)
+        }
         rangeCaption.stringValue=L("拖曳、捲動或方向鍵調整 · 按住 ⌥ 以 0.1 dB 微調", "Drag, scroll or use arrow keys · Hold ⌥ for 0.1 dB steps")
-        sideTarget.stringValue=bridge.channelName;sideReading.stringValue=bridge.connected ? "\(Theme.formatDB(bridge.level ?? 0)) dB\(bridge.muted ? L(" · 靜音", " · Muted") : "")" : L("離線", "Offline")
-        if lastChannel != bridge.channel { lastChannel=bridge.channel;rangeFeedback.stringValue="";rangeFeedback.isHidden=true;outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;floor.stringValue=String(format:"%.1f",range.minimum);ceiling.stringValue=String(format:"%.1f",range.maximum) }
+        sideTarget.stringValue=bridge.channelName
+        sideReading.stringValue=bridge.connected ? "\(Theme.formatDB(bridge.level ?? 0)) dB\(bridge.muted ? L(" · 靜音", " · Muted") : "")" : L("離線", "Offline")
+        if lastChannel != bridge.channel {
+            lastChannel=bridge.channel
+            rangeFeedback.stringValue=""
+            rangeFeedback.isHidden=true
+            outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0
+            floor.stringValue=String(format:"%.1f",range.minimum)
+            ceiling.stringValue=String(format:"%.1f",range.maximum)
+        }
         toggle.title=bridge.wanted ? L("停用並還原輸出", "Disable and restore output") : L("啟用原生音量", "Enable native volume");toggle.isEnabled=canToggleNative
         Theme.setProminent(toggle,!bridge.wanted)
         // Set here: “Mute” and “Muted” share one Chinese word, so the localizer cannot tell them apart.
@@ -134,7 +178,9 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     func refreshLogin() {
         let login=SMAppService.mainApp.status
         launch.state=login == .enabled ? .on : .off
-        loginStatus.stringValue=login == .requiresApproval ? L("登入啟動等待系統核准：請開啟「登入項目設定」。", "Login launch needs approval. Open Login Items to allow it.") : L("登入啟動由 macOS 登入項目管理；移動 App 後需重新設定。", "Managed by macOS Login Items. Set it up again if you move this app.")
+        loginStatus.stringValue=login == .requiresApproval
+            ? L("登入啟動等待系統核准：請開啟「登入項目設定」。", "Login launch needs approval. Open Login Items to allow it.")
+                : L("登入啟動由 macOS 登入項目管理；移動 App 後需重新設定。", "Managed by macOS Login Items. Set it up again if you move this app.")
     }
     func windowDidBecomeKey(_ notification:Notification) { if navigation.selectedRow == Page.settings.rawValue { refreshLogin() } }
     /// Only the IEM jack is reported by the DAC; Phones and Line Out have no plug sensing.
@@ -159,18 +205,25 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     @objc func toggleBT() { attempt { try bridge.setBTEnabled(btRow.toggle.state == .on) } }
     @objc func menuPreset(_ sender:NSMenuItem) { attempt { try bridge.selectPreset(sender.tag) } }
     @objc func selectOutput() {
-        if hasDraft { outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0;report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")));return }
+        if hasDraft {
+            outputs.selectedSegment=[3,6,9].firstIndex(of:bridge.channel) ?? 0
+            report(BridgeError.message(L("請先套用或重新讀取 EQ，再切換控制目標", "Apply or reload your EQ edits before changing the control target.")))
+            return
+        }
         bridge.select(channel:[3,6,9][max(0,outputs.selectedSegment)]);refresh(force:true)
     }
     @objc func toggleBridge() { if bridge.wanted { bridge.disable();refresh(force:true) } else { attempt { try bridge.enable() } } }
     @objc func applyRange() {
         attempt {
-            guard let lo=Double(floor.stringValue),let hi=Double(ceiling.stringValue) else { throw BridgeError.message(L("請輸入有效 dB 數字", "Enter a valid dB value")) }
+            guard let lo=Double(floor.stringValue),let hi=Double(ceiling.stringValue) else {
+                throw BridgeError.message(L("請輸入有效 dB 數字", "Enter a valid dB value"))
+            }
             try bridge.setRange(VolumeRange(minimum:lo,maximum:hi))
             let applied=bridge.range
             floor.stringValue=String(format:"%.1f",applied.minimum);ceiling.stringValue=String(format:"%.1f",applied.maximum)
             rangeFeedback.isHidden=false
-            rangeFeedback.stringValue=L("已套用至 \(bridge.channelName)：\(applied.minimum) ～ \(applied.maximum) dB", "Applied to \(bridge.channelName): \(applied.minimum) to \(applied.maximum) dB")
+            rangeFeedback.stringValue=L("已套用至 \(bridge.channelName)：\(applied.minimum) ～ \(applied.maximum) dB",
+                "Applied to \(bridge.channelName): \(applied.minimum) to \(applied.maximum) dB")
         }
     }
     @objc func preferenceChanged(_ sender:NSSwitch) {
@@ -189,7 +242,12 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows:Bool)->Bool { show();return false }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
         guard hasDraft else { return .terminateNow }
-        show();let alert=NSAlert();alert.messageText=L("EQ 有尚未套用的編輯", "You have unapplied EQ edits");alert.informativeText=L("結束會捨棄草稿，DAC 目前設定不變。", "Quitting discards the draft. Current DAC settings will stay unchanged.");alert.addButton(withTitle:L("繼續編輯", "Keep editing"));alert.addButton(withTitle:L("捨棄並結束", "Discard and quit"))
+        show()
+        let alert=NSAlert()
+        alert.messageText=L("EQ 有尚未套用的編輯", "You have unapplied EQ edits")
+        alert.informativeText=L("結束會捨棄草稿，DAC 目前設定不變。", "Quitting discards the draft. Current DAC settings will stay unchanged.")
+        alert.addButton(withTitle:L("繼續編輯", "Keep editing"))
+        alert.addButton(withTitle:L("捨棄並結束", "Discard and quit"))
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
     @objc func show() {
@@ -220,7 +278,9 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
     /// Before 0.6 the app was named ADI2 Native; carry its preferences over once.
     static func migrateLegacyPreferences(_ defaults:UserDefaults = .standard) {
         guard !defaults.bool(forKey:"migratedLegacyPreferences") else { return }
-        for (key,value) in defaults.persistentDomain(forName:"local.ADI2Native.App") ?? [:] where defaults.object(forKey:key) == nil { defaults.set(value,forKey:key) }
+        for (key,value) in defaults.persistentDomain(forName:"local.ADI2Native.App") ?? [:] where defaults.object(forKey:key) == nil {
+            defaults.set(value,forKey:key)
+        }
         defaults.set(true,forKey:"migratedLegacyPreferences")
     }
     static func main()throws {
@@ -230,7 +290,9 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate,NSWindowDe
             midi.onMessage = { msg in for p in RMEProtocol.parameters(msg) { print(p) } }
             try midi.connect();RunLoop.main.run(until:Date().addingTimeInterval(3));return
         }
-        if let existing=NSRunningApplication.runningApplications(withBundleIdentifier:"local.Detent.App").first(where:{$0.processIdentifier != ProcessInfo.processInfo.processIdentifier}), let url=existing.bundleURL {
+        if let existing=NSRunningApplication.runningApplications(withBundleIdentifier:"local.Detent.App")
+            .first(where:{$0.processIdentifier != ProcessInfo.processInfo.processIdentifier}),
+               let url=existing.bundleURL {
             NSWorkspace.shared.openApplication(at:url,configuration:NSWorkspace.OpenConfiguration(),completionHandler:nil)
             return
         }

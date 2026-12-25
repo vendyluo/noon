@@ -52,7 +52,13 @@ extension AppDelegate {
     func settingsRows(_ rows:[NSView])->NSStackView {
         let group=stack([],spacing:0)
         for (index,row) in rows.enumerated() {
-            if index>0 { let line=NSBox();line.boxType = .separator;line.heightAnchor.constraint(equalToConstant:1).isActive=true;group.addArrangedSubview(line);line.widthAnchor.constraint(equalTo:group.widthAnchor).isActive=true }
+            if index>0 {
+                let line=NSBox()
+                line.boxType = .separator
+                line.heightAnchor.constraint(equalToConstant:1).isActive=true
+                group.addArrangedSubview(line)
+                line.widthAnchor.constraint(equalTo:group.widthAnchor).isActive=true
+            }
             group.addArrangedSubview(row);row.widthAnchor.constraint(equalTo:group.widthAnchor).isActive=true
             row.heightAnchor.constraint(greaterThanOrEqualToConstant:40).isActive=true
         }

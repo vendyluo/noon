@@ -47,7 +47,9 @@ final class SystemAudio: AudioTransport {
         try Audio.write(box,kAudioObjectPropertyIdentify,Int32(-8))
         let value=Audio.string(box,kAudioObjectPropertyName)
         guard let code=Int32(value) else { throw BridgeError.message(L("無法讀取驅動播放狀態", "Cannot read driver playback status")) }
-        if code != 0 { throw BridgeError.message(L("音訊驅動無法啟動播放（\(code)）；請重新啟用控制以重試", "Audio driver could not start playback (\(code)). Enable control again to retry.")) }
+        if code != 0 {
+            throw BridgeError.message(L("音訊驅動無法啟動播放（\(code)）；請重新啟用控制以重試", "Audio driver could not start playback (\(code)). Enable control again to retry."))
+        }
     }
     func configure(_ box:AudioObjectID,_ command:String)throws { try Audio.configure(box,command) }
     func volume(_ id:AudioDeviceID,_ channel:UInt32)throws->Float { try Audio.volume(id,channel) }

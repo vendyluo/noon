@@ -34,7 +34,9 @@ struct EQState:Equatable {
         treble=EQBand(kind:.highShelf,frequency:Double(tf),gain:Double(tg)/2,q:Double(tq)/10)
     }
     func parameters(output:Int)throws->[RMEParameter] {
-        var result=[RMEParameter(channel:output,index:11,value:dual ? 1 : 0),RMEParameter(channel:output+1,index:2,value:enabled ? 1 : 0),RMEParameter(channel:output+1,index:20,value:btEnabled ? 1 : 0)]
+        var result=[RMEParameter(channel:output,index:11,value:dual ? 1 : 0),
+                    RMEParameter(channel:output+1,index:2,value:enabled ? 1 : 0),
+                    RMEParameter(channel:output+1,index:20,value:btEnabled ? 1 : 0)]
         func add(_ a:Int,_ i:Int,_ v:Double,_ scale:Double=1)throws {
             guard v.isFinite, abs(v*scale)<Double(Int.max/2) else { throw BridgeError.message(L("EQ 參數必須是有限數值", "EQ parameters must be finite numbers")) }
             let p=RMEParameter(channel:a,index:i,value:Int((v*scale).rounded()))
@@ -47,10 +49,14 @@ struct EQState:Equatable {
             for i in 0..<5 {
                 let b=bands[i]
                 if i==0 {
-                    guard let t=[FilterKind.peak,.lowShelf,.highPass,.lowPass].firstIndex(of:b.kind) else { throw BridgeError.message(L("第一頻段類型不支援", "Unsupported filter for band 1")) }
+                    guard let t=[FilterKind.peak,.lowShelf,.highPass,.lowPass].firstIndex(of:b.kind) else {
+                        throw BridgeError.message(L("第一頻段類型不支援", "Unsupported filter for band 1"))
+                    }
                     try add(address,3,Double(t))
                 } else if i==4 {
-                    guard let t=[FilterKind.peak,.highShelf,.lowPass].firstIndex(of:b.kind) else { throw BridgeError.message(L("第五頻段類型不支援", "Unsupported filter for band 5")) }
+                    guard let t=[FilterKind.peak,.highShelf,.lowPass].firstIndex(of:b.kind) else {
+                        throw BridgeError.message(L("第五頻段類型不支援", "Unsupported filter for band 5"))
+                    }
                     try add(address,16,Double(t))
                 } else if b.kind != .peak { throw BridgeError.message(L("第二至第四頻段僅支援 Peak", "Bands 2–4 support Peak filters only")) }
                 try add(address,Self.gains[i],b.gain,2); try add(address,Self.frequencies[i],b.frequency); try add(address,Self.qs[i],b.q,10)
@@ -109,7 +115,9 @@ extension Bridge {
     func setEQEnabled(_ enabled:Bool)throws { try send([RMEParameter(channel:eqAddress,index:2,value:enabled ? 1 : 0)]) }
     func setBTEnabled(_ enabled:Bool)throws { try send([RMEParameter(channel:eqAddress,index:20,value:enabled ? 1 : 0)]) }
     func selectPreset(_ number:Int)throws {
-        guard (1...20).contains(number), !emptyPresets.contains(number) else { throw BridgeError.message(L("此 EQ 預設為空或尚未確認", "This EQ preset is empty or has not been confirmed")) }
+        guard (1...20).contains(number), !emptyPresets.contains(number) else {
+            throw BridgeError.message(L("此 EQ 預設為空或尚未確認", "This EQ preset is empty or has not been confirmed"))
+        }
         try send([RMEParameter(channel:eqAddress,index:28,value:number+1)])
     }
     /// The preset the DAC reports as loaded on this output (EQ Preset Select: 0 Manual, 1 Temp, 2...21 presets).

@@ -12,7 +12,8 @@ enum RMEProtocol {
     static let frequencies = [5,8,11,14,18,22,25]
     static func isFrequency(channel:Int,index:Int) -> Bool { eqAddresses.contains(channel) && frequencies.contains(index) }
     static func isDeviceMessage(_ b:[UInt8])->Bool {
-        b.count>=8 && b.count<=256 && Array(b.prefix(5)) == [0xF0,0,0x20,0x0D,device] && b.last==0xF7 && b.dropFirst().dropLast().allSatisfy{$0<128} && [1,5,7].contains(b[5])
+        b.count>=8 && b.count<=256 && Array(b.prefix(5)) == [0xF0,0,0x20,0x0D,device]
+            && b.last==0xF7 && b.dropFirst().dropLast().allSatisfy{$0<128} && [1,5,7].contains(b[5])
     }
     static func valid(_ p:RMEParameter)->Bool {
         if [3,6,9].contains(p.channel) {
@@ -48,7 +49,9 @@ enum RMEProtocol {
         return RMEParameter(channel:p.channel,index:p.index,value:v)
     }
     static func message(_ parameters:[RMEParameter]) throws->[UInt8] {
-        guard !parameters.isEmpty, parameters.count<=83, parameters.allSatisfy(valid) else { throw BridgeError.message(L("不支援或超出範圍的 RME 參數", "Unsupported or out-of-range RME parameter")) }
+        guard !parameters.isEmpty, parameters.count<=83, parameters.allSatisfy(valid) else {
+            throw BridgeError.message(L("不支援或超出範圍的 RME 參數", "Unsupported or out-of-range RME parameter"))
+        }
         var b:[UInt8]=[0xF0,0,0x20,0x0D,device,2]
         for parameter in parameters {
             let p=normalized(parameter)
