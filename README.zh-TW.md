@@ -4,7 +4,7 @@
 
 讓 Mac 音量鍵與控制中心直接調整 **RME ADI-2 DAC 的硬體音量**。使用 Swift／AppKit 原生介面，提供音量旋鈕（拖曳、捲動或方向鍵，按住 ⌥ 以 0.1 dB 微調）、會顯示目前音量的選單列圖示、可直接拖曳頻段的五段 EQ、Bass／Treble、12 組 EQ 範本、DAC 預設的載入與存入（存入後會讀回確認），以及繁體中文／英文切換。外觀可跟隨系統或固定為淺色／深色；macOS 26 以上的側欄與工具列使用 Liquid Glass。
 
-本專案原名 Detent，0.6 之前名為 ADI2 Native。安裝時會自動移除舊名稱的 App 與 ADI2 Native 驅動，並沿用原本的設定。Repo、驅動檔名與內部識別碼仍使用 Detent。音訊裝置在啟用過一次原生音量後才會顯示為 Noon。
+本專案原名 Detent，0.6 之前名為 ADI2 Native。安裝時會自動移除舊名稱的 App 與 ADI2 Native 驅動，並沿用原本的設定。驅動檔名與內部識別碼仍使用 Detent。音訊裝置在啟用過一次原生音量後才會顯示為 Noon。
 
 [English / 完整技術說明](README.md)
 
@@ -24,8 +24,8 @@ App **0.6.0**、HAL 驅動 **0.4.0**。目前沒有簽署並公證的 Noon 安�
 ## 建置與安裝
 
 ```sh
-git clone https://github.com/vendyluo/detent.git
-cd detent
+git clone https://github.com/vendyluo/noon.git
+cd noon
 ./Scripts/build.sh
 ./Scripts/test.sh
 ./Install.command

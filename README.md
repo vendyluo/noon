@@ -4,7 +4,7 @@
 
 Native macOS volume control for the **RME ADI-2 DAC**, with a menu bar app and built-in EQ editor.
 
-Noon was previously named Detent, and ADI2 Native before 0.6. Installing it removes the older app and the ADI2 Native driver, and carries your preferences over. The repository, the driver file and the internal identifiers still say Detent.
+Noon was previously named Detent, and ADI2 Native before 0.6. Installing it removes the older app and the ADI2 Native driver, and carries your preferences over. The driver file and the internal identifiers still say Detent.
 
 [繁體中文](README.zh-TW.md)
 
@@ -40,8 +40,8 @@ Eight test suites pass, including simulated failures and recovery. 0.6.0 / 0.4.0
 ## Build and test
 
 ```sh
-git clone https://github.com/vendyluo/detent.git
-cd detent
+git clone https://github.com/vendyluo/noon.git
+cd noon
 ./Scripts/build.sh
 ./Scripts/test.sh
 ```
