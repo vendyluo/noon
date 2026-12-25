@@ -105,6 +105,17 @@ import AppKit
   delegate.releaseWindow();assert(!delegate.hasDraft && delegate.editor.draft==delegate.bridge.eqState)
   autoreleasepool { delegate.buildWindow() }
 
+  // A template is picked from its group, says what it is for, and stays in the draft: nothing is sent until Apply.
+  let editor=delegate.editor!,groups=editor.template.itemArray.dropFirst().compactMap { $0.submenu }
+  assert(groups.map { $0.items.count }==[4,4,4,4,4,12] && editor.template.pullsDown)
+  for group in groups { for (i,entry) in group.items.enumerated() {
+   let before=editor.draft!,t=EQTemplate.all[entry.tag-1];group.performActionForItem(at:i)
+   assert(entry.title==t.name && editor.draft==t.applied(to:before) && editor.dirty && editor.message.stringValue.contains(t.name) && editor.message.stringValue.contains(t.note),"\(entry.title)")
+  } }
+  fits("EQ template");assert(midi.writes.isEmpty && !editor.pendingApply)
+  editor.gains[1].stringValue="0.5";editor.changed();assert(!editor.message.stringValue.contains(EQTemplate.all.last!.name))
+  editor.discardDraft();assert(!delegate.hasDraft)
+
   // Closing releases the window; the page, the EQ draft and the window frame come back with the next one.
   delegate.editor.gains[2].stringValue="-1.0";delegate.editor.changed()
   let draft=delegate.editor.draft,frame=NSRect(x:120,y:90,width:1200,height:700)

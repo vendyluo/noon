@@ -35,7 +35,25 @@ import Foundation
             do { _ = try applied.parameters(output:6) } catch { assertionFailure("template \(t.name) is out of range: \(error)") }
             assert(applied.enabled && applied.left==applied.right && applied.bass==state.bass && applied.treble==state.treble)
         }
-        assert(EQTemplate.presetNames.count == EQTemplate.all.count && EQTemplate.presetNames.allSatisfy { RMEProtocol.presetNameMessage(1,$0) != nil })
+        let templates=EQTemplate.all, music=EQTemplate.music.flatMap(\.templates)
+        assert(music.count == 20 && EQTemplate.music.allSatisfy { $0.templates.count == 4 } && EQTemplate.basic.count == 12)
+        assert(templates.allSatisfy { RMEProtocol.presetNameMessage(1,$0.presetName) != nil } && Set(templates.map(\.presetName)).count == templates.count && Set(templates.map(\.name)).count == templates.count)
+        // The curves as a listener meets them: no sum above +6 dB, about equally loud on pink noise with BS.1770's weighting, and no two alike.
+        let hz=(0...90).map { 20*pow(1000,Double($0)/90) }
+        func sum(_ bands:[EQBand])->[Double] { hz.map { f in bands.reduce(0) { $0+EQResponse.decibels($1,at:f,sampleRate:48000) } } }
+        let weights=sum([EQBand(kind:.highShelf,frequency:1681,gain:4,q:0.7),EQBand(kind:.highPass,frequency:38,gain:0,q:0.5)]).map { pow(10,$0/10) }
+        func level(_ c:[Double])->Double { 10*log10(zip(c,weights).reduce(0) { $0+pow(10,$1.0/10)*$1.1 }/weights.reduce(0,+)) }
+        let curves=templates.map { sum($0.bands) }
+        for (t,c) in zip(templates,curves) { assert(c.max()! <= 6.05,"\(t.presetName) peaks at \(c.max()!) dB") }
+        for i in music.indices {
+            assert(abs(level(curves[i])) <= 1,"\(music[i].presetName) changes the volume by \(level(curves[i])) dB")
+            for j in templates.indices where j>i {
+                let shift=level(curves[i])-level(curves[j])
+                let apart=hz.indices.filter { (35...14000).contains(hz[$0]) }.map { abs(curves[i][$0]-curves[j][$0]-shift) }.max()!
+                assert(apart >= 2,"\(music[i].presetName) and \(templates[j].presetName) differ by only \(apart) dB")
+            }
+        }
+        print("PASS: the music curves are balanced in volume and audibly different from each other")
         print("PASS: every EQ template is within DAC ranges and keeps Bass/Treble")
         // Preset transfer: buffers on 13/14, flag word last on 13/1; names as 14 right-aligned ASCII + 2 zero bytes.
         var dualState=state;dualState.dual=true

@@ -139,7 +139,7 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         for n in 1...20 { preset.addItem(withTitle:L("\(n). 讀取中…", "\(n). Loading…"));preset.lastItem?.tag=n }
         preset.target=self;preset.action=#selector(presetChanged);preset.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         fillTemplates()
-        template.target=self;template.action=#selector(templateChanged);template.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        template.pullsDown=true;template.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         savePreset.target=self;savePreset.action=#selector(savePresetClicked)
         add(line([preset,savePreset,gap(),template]))
         add(Theme.group(curve,padding:NSEdgeInsets()));curve.heightAnchor.constraint(equalToConstant:240).isActive=true
@@ -264,6 +264,7 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         else if let applyFailure { message.stringValue=applyFailure }
         else if pendingApply { message.stringValue=L("等待 DAC 確認 EQ 設定…", "Waiting for DAC to confirm EQ…") }
         else if dirty && state != baseline { message.stringValue=L("硬體 EQ 已在別處變更；請先重新讀取，再套用編輯。", "EQ changed on the device. Reload before applying your edits.") }
+        else if dirty, let n=lastTemplate, draft?.left == EQTemplate.all[n].bands { let t=EQTemplate.all[n];message.stringValue=L("「\(t.name)」已放進草稿。\(t.note)。按「套用到 DAC」後才聽得到。", "“\(t.name)” is in the draft. \(t.note). Press Apply to DAC to hear it.") }
         else if dirty { message.stringValue=L("尚未套用。增益步階 0.5 dB、Q 步階 0.1；高頻依硬體協定以 10 Hz 編碼。", "Not applied · Gain: 0.5 dB steps; Q: 0.1 steps; high frequencies: 10 Hz steps.") }
         else { message.stringValue=state == nil ? L("等待完整 EQ 資料…", "Waiting for complete EQ data…") : L("已同步 \(bridge.channelName)。套用只變更目前 EQ，不覆寫 DAC 儲存的預設。", "Synced with \(bridge.channelName). Apply changes the current EQ, not stored presets.") }
     }
@@ -297,14 +298,21 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
     /// Rebuilt on language change; template tags overlap the preset tags the generic menu localizer skips.
     func fillTemplates() {
         template.removeAllItems();template.addItem(withTitle:L("套用範本…", "Template…"))
-        for (i,t) in EQTemplate.all.enumerated() { template.addItem(withTitle:t.name);template.lastItem?.tag=i+1;template.lastItem?.toolTip=t.note }
+        var n=0
+        for (title,templates) in EQTemplate.music+[(L("基本調整", "Basic adjustments"),EQTemplate.basic)] {
+            let group=NSMenu(title:title);template.addItem(withTitle:title);template.lastItem?.submenu=group
+            for t in templates {
+                n += 1;let i=group.addItem(withTitle:t.name,action:#selector(templateChosen),keyEquivalent:"");i.target=self;i.tag=n
+                // What it is for is the choice; the name alone says little to someone who does not read curves.
+                if #available(macOS 14.4,*) { i.subtitle=t.note } else { i.toolTip=t.note }
+            }
+        }
     }
     /// Loads a template into the draft only; nothing reaches the DAC until Apply.
-    @objc func templateChanged() {
-        let n=template.selectedTag();template.selectItem(at:0)
-        guard n>0, let current=draft else { return }
-        let t=EQTemplate.all[n-1]
-        lastTemplate=n-1
+    @objc func templateChosen(_ item:NSMenuItem) {
+        guard EQTemplate.all.indices.contains(item.tag-1), let current=draft else { return }
+        let t=EQTemplate.all[item.tag-1]
+        lastTemplate=item.tag-1
         draft=t.applied(to:current);dirty=true;applyFailure=nil;validationMessage=nil;paintFields();changed()
     }
     /// Writes the draft (applied or not) into a DAC preset slot. The live EQ is not changed.
@@ -312,7 +320,7 @@ final class EQEditor:NSObject,NSTextFieldDelegate {
         guard let window=view.window else { return }
         let state:EQState
         do { state=try capture() } catch { report(error);return }
-        let slots=NSPopUpButton(),name=NSTextField(string:lastTemplate.map { EQTemplate.presetNames[$0] } ?? "My EQ")
+        let slots=NSPopUpButton(),name=NSTextField(string:lastTemplate.map { EQTemplate.all[$0].presetName } ?? "My EQ")
         slots.autoenablesItems=false
         for n in 1...20 {
             let empty=bridge.emptyPresets.contains(n),label=bridge.presetNames[n] ?? "",users=bridge.outputsUsingPreset(n)

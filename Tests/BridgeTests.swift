@@ -125,7 +125,7 @@ import CoreAudio
             let sb=try Bridge(midi:m,audio:FakeAudio(),settings:Settings(d),now:{t.time},startTimer:false)
             for _ in 0..<30 { t.time += 0.2;sb.tick() }
             assert(sb.presetNames.count == 20 && sb.emptyPresets.count == 20)
-            let state=EQTemplate.all[5].applied(to:sb.eqState!)
+            let state=EQTemplate.all.first { $0.presetName == "Vocals Fwd" }!.applied(to:sb.eqState!)
             let liveBefore=m.state[4]
             do { try sb.savePreset(3,name:"日本語",state:state);assertionFailure("accepted a non-ASCII name") } catch {}
             try sb.savePreset(3,name:"Vocals Fwd",state:state)

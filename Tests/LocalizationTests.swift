@@ -25,7 +25,9 @@ import AppKit
   }
   for page in delegate.pages { inspect(page) }
   assert(untranslated.isEmpty,"Untranslated: \(untranslated)")
-  for i in delegate.editor.template.itemArray { for t in [i.title,i.toolTip ?? ""] where t.unicodeScalars.contains(where:{(0x3400...0x9FFF).contains($0.value)}) { untranslated.append(t) } }
+  let choices=delegate.editor.template.itemArray.flatMap { [$0]+($0.submenu?.items ?? []) };assert(choices.count == 1+6+32)
+  func about(_ i:NSMenuItem)->String { if #available(macOS 14.4,*) { return i.subtitle ?? "" };return i.toolTip ?? "" }
+  for i in choices { for t in [i.title,about(i)] where t.unicodeScalars.contains(where:{(0x3400...0x9FFF).contains($0.value)}) { untranslated.append(t) } }
   assert(untranslated.isEmpty,"Untranslated templates: \(untranslated)")
   assert(delegate.editor.apply.title=="Apply to DAC")
   delegate.refresh(force:true);assert(delegate.mute.title=="Mute")
